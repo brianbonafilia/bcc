@@ -61,6 +61,9 @@ static const char *TypeStr[] = {
     "tDo",
     "tWhile",
     "tFor",
+    "tSwitch",
+    "tCase",
+    "tDefault",
     "tEof"
 };
 
@@ -120,6 +123,9 @@ typedef enum {
   tDo,
   tWhile,
   tFor,
+  tSwitch,
+  tCase,
+  tDefault,
   tEof
 } TokenType;
 

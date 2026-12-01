@@ -19,6 +19,7 @@
  *      | "do" <statement> "while" "(" <exp> ")" ";"
  *      | "while" "(" <exp> ")" <statement>
  *      | "for" "(" <for_init> [ <exp> ] ";" [ <exp> ] ")" <statement>
+ *      | "switch" "(" <exp> ")" <statement>
  *      | ";"
  * <exp> ::= <factor> | <exp> <binop> <exp> | <exp> "?" <exp> ":" <exp>
  * <factor> ::= <int> | <identifier> | <unop> <factor> | "(" <exp> ")"
@@ -41,12 +42,15 @@
  *    | If(exp condition, statement then, statement? else)
  *    | Goto(identifier label)
  *    | GotoLabel(identifier label, statement next)
+ *    | CaseLabel(cond exp, statement next)
+ *    | DefaultLabel(statement next)
  *    | Compound(block)
  *    | Break(identifier label)
  *    | Continue(identifier label)
  *    | While(exp condition, statement body, identifier label)
  *    | DoWhile(statement body, exp condition, identifier label)
  *    | For(for_init init, exp? condition, exp? post, statement body, identifier label)
+ *    | Switch(exp condition, statement body)
  *    | null
  * exp = Constant(int)
  *    | Var(identifier)
@@ -78,6 +82,9 @@ typedef struct DoWhile DoWhile;
 typedef struct For For;
 typedef struct ForInit ForInit;
 typedef struct GotoLabel GotoLabel;
+typedef struct SwitchStatement SwitchStatement;
+typedef struct CaseStatement CaseStatement;
+typedef struct DefaultStatement DefaultStatement;
 typedef struct Declaration Declaration;
 typedef struct Assignment Assignment;
 typedef struct BlockItem BlockItem;
@@ -149,7 +156,11 @@ typedef enum {
   S_CONTINUE,
   S_FOR,
   S_WHILE,
-  S_DO_WHILE
+  S_DO_WHILE,
+  S_SWITCH,
+  S_CASE,
+  S_DEFAULT
+  // TODO: labeled statements generalized.
 } StatementType;
 
 typedef struct {
@@ -214,6 +225,24 @@ struct IfStatement {
   Statement* else_statement;
 };
 
+struct SwitchStatement {
+  Exp* cond;
+  Statement* body;
+  char* identifier;
+  // TODO: we need to track cases, for building eventual jump table or conditionals.
+};
+
+struct CaseStatement {
+  Exp* cond;
+  Statement* statement;
+  char* identifier;
+};
+
+struct DefaultStatement {
+  Statement* statement;
+  char* identifier;
+};
+
 struct GotoLabel {
   char* identifier;
   Statement* statement;
@@ -256,6 +285,9 @@ struct Statement {
     For* s_for;
     char* label_identifier;
     GotoLabel* goto_label;
+    SwitchStatement* s_switch;
+    CaseStatement* s_case;
+    DefaultStatement* s_default;
   };
 };
 

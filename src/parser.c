@@ -426,6 +426,14 @@ Statement* ParseStatement(Arena* arena, TokenList* list) {
       s->s_for->post = ParseMaybeExp(arena, list, tCloseParen);
       s->s_for->body = ParseStatement(arena, list);
       return s;
+    case tSwitch:
+      s->type = S_SWITCH;
+      ExpectTokenType(DequeueToken(list), tOpenParen);
+      s->s_switch = arena_alloc(arena, sizeof(SwitchStatement));
+      s->s_switch->cond = ParseExp(arena, list, 0);
+      ExpectTokenType(DequeueToken(list), tCloseParen);
+      s->s_switch->body = ParseStatement(arena, list);
+      return s;
     case tReturn:
       s->type = S_RETURN;
       s->exp = ParseExp(arena, list, /*min_precedence=*/0);
@@ -443,7 +451,19 @@ Statement* ParseStatement(Arena* arena, TokenList* list) {
       ExpectTokenType(DequeueToken(list), tSemicolin);
       return s;
     }
-      // Add special handling for possible goto labels
+    case tCase:
+      s->type = S_CASE;
+      s->s_case = arena_alloc(arena, sizeof(CaseStatement));
+      s->s_case->cond = ParseExp(arena, list, 0);
+      ExpectTokenType(DequeueToken(list), tColon);
+      s->s_case->statement = ParseStatement(arena, list);
+      return s;
+    case tDefault:
+      s->type = S_DEFAULT;
+      s->s_default = arena_alloc(arena, sizeof(DefaultStatement));
+      ExpectTokenType(DequeueToken(list), tColon);
+      s->s_default->statement = ParseStatement(arena, list);
+      return s;
     case tIdentifier: {
       if (DequeueToken(list).type != tColon) {
         list->tokens--;

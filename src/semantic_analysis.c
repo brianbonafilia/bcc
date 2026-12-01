@@ -14,7 +14,7 @@ int labelCount = 0;
 void ResolveBlock(VariableMap* map, Block* block);
 void AddBlockGotoLabels(VariableMap* map, Block* block);
 void CheckBlockGotoLabels(VariableMap* map, Block* block);
-void LabelBlock(Block* block, char* current_label);
+void LabelBlock(Block* block, char* continue_label, char* break_label);
 
 // Lazy copying of variable map, probably ideal when smaller number
 // of variables. A direct memcpy seems like it could be ideal
@@ -180,6 +180,17 @@ void ResolveStatement(VariableMap* m, Statement* statement) {
         ResolveStatement(m, statement->if_statement->else_statement);
       }
       return;
+    case S_SWITCH:
+      ResolveExp(m, statement->s_switch->cond);
+      ResolveStatement(m, statement->s_switch->body);
+      return;
+    case S_DEFAULT:
+      ResolveStatement(m, statement->s_default->statement);
+      return;
+    case S_CASE:
+      ResolveExp(m, statement->s_case->cond);
+      ResolveStatement(m, statement->s_case->statement);
+      return;
     case S_GOTO_LABEL:
       ResolveStatement(m, statement->goto_label->statement);
       return;
@@ -281,6 +292,15 @@ void AddStatementGotoLabels(VariableMap* m, Statement* s) {
       AddStatementGotoLabels(m, s->goto_label->statement);
       break;
     }
+    case S_SWITCH:
+      AddStatementGotoLabels(m, s->s_switch->body);
+      return;
+    case S_CASE:
+      AddStatementGotoLabels(m, s->s_case->statement);
+      return;
+    case S_DEFAULT:
+      AddStatementGotoLabels(m, s->s_default->statement);
+      return;
     case S_BLOCK:
       AddBlockGotoLabels(m, s->block);
       break;
@@ -317,6 +337,15 @@ void CheckStatementGotoLabels(VariableMap* m, Statement* s) {
       s->label_identifier = got->val;
       break;
     }
+    case S_SWITCH:
+      CheckStatementGotoLabels(m, s->s_switch->body);
+      return;
+    case S_DEFAULT:
+      CheckStatementGotoLabels(m, s->s_default->statement);
+      return;
+    case S_CASE:
+      CheckStatementGotoLabels(m, s->s_case->statement);
+      return;
   }
 }
 
@@ -379,52 +408,63 @@ char* NewLoopLabel() {
   return label;
 }
 
-void LabelStatement(Statement* s, char* current_label) {
+void LabelStatement(Statement* s, char* continue_label, char* break_label) {
   switch(s->type) {
     case S_BREAK:
-    case S_CONTINUE:
-      if (current_label  == NULL) {
-        fprintf(stderr, "break or continue statement outside of loop\n");
+      if (break_label  == NULL) {
+        fprintf(stderr, "break statement outside of loop or switch\n");
         exit(1);
       }
-      s->label_identifier = current_label;
+      s->label_identifier = continue_label;
+    case S_CONTINUE:
+      if (continue_label  == NULL) {
+        fprintf(stderr, "continue statement outside of loop\n");
+        exit(1);
+      }
+      s->label_identifier = continue_label;
       return;
     case S_DO_WHILE:
     case S_WHILE: {
       char* new_label = NewLoopLabel();
-      LabelStatement(s->s_while->body, new_label);
+      LabelStatement(s->s_while->body, new_label, new_label);
       s->s_while->identifier = new_label;
       return;
     }
     case S_FOR: {
       char* new_label = NewLoopLabel();
-      LabelStatement(s->s_for->body, new_label);
+      LabelStatement(s->s_for->body, new_label, new_label);
       s->s_for->identifier = new_label;
       return;
     }
+    case S_SWITCH: {
+      char* new_label = NewLoopLabel();
+      LabelStatement(s->s_switch->body, new_label, new_label);
+      s->s_switch->identifier = new_label;
+      return;
+    }
     case S_IF:
-      LabelStatement(s->if_statement->statement, current_label);
+      LabelStatement(s->if_statement->statement, continue_label, break_label);
       if (s->if_statement->has_else) {
-        LabelStatement(s->if_statement->else_statement, current_label);
+        LabelStatement(s->if_statement->else_statement, continue_label, break_label);
       }
       return;
     case S_BLOCK:
-      LabelBlock(s->block, current_label);
+      LabelBlock(s->block, continue_label, break_label);
       return;
     case S_GOTO_LABEL:
-      LabelStatement(s->goto_label->statement, current_label);
+      LabelStatement(s->goto_label->statement, continue_label, break_label);
       return;
   }
 }
 
-void LabelBlock(Block* block, char* current_label) {
+void LabelBlock(Block* block, char* continue_label, char* break_label) {
   for (int i = 0; i < block->list->length; ++i) {
     if (block->list->items[i]->type == B_STATEMENT) {
-      LabelStatement(block->list->items[i]->statement, current_label);
+      LabelStatement(block->list->items[i]->statement, continue_label, break_label);
     }
   }
 }
 
 void AddLoopLabeling(Program* program) {
-  LabelBlock(program->function->body, NULL);
+  LabelBlock(program->function->body, NULL, NULL);
 }

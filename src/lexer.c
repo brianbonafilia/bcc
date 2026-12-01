@@ -84,6 +84,18 @@ Token GetAlphaToken(FILE *fp) {
       result.type = tFor;
       return result;
     }
+    if (strcmp(result.value, "switch") == 0) {
+      result.type = tSwitch;
+      return result;
+    }
+    if (strcmp(result.value, "case") == 0) {
+      result.type = tCase;
+      return result;
+    }
+    if (strcmp(result.value, "default") == 0) {
+      result.type = tDefault;
+      return result;
+    }
     result.type = tIdentifier;
     return result;
   }
