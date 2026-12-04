@@ -1,9 +1,10 @@
 #include "lexer.h"
-#include <stdio.h>
+
 #include <ctype.h>
-#include <string.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define MAX_TOKENS 1000
 
@@ -24,9 +25,7 @@ bool IsBreak(char c) {
   return false;
 }
 
-bool IsIdentifierChar(char c) {
-  return isalpha(c) ||  c == '_' || isnumber(c);
-}
+bool IsIdentifierChar(char c) { return isalpha(c) || c == '_' || isnumber(c); }
 
 Token GetAlphaToken(FILE *fp) {
   Token result;
@@ -247,7 +246,7 @@ Token NextToken(FILE *fp) {
       if (c == '&') {
         result.type = tLogicalAnd;
         return result;
-      } else if ( c == '=') {
+      } else if (c == '=') {
         result.type = tAndEquals;
         return result;
       }
@@ -342,6 +341,4 @@ Token DequeueToken(TokenList *token_list) {
   return *token_list->tokens++;
 }
 
-const char* TokenTypeStr(TokenType type) {
-  return TypeStr[type];
-}
+const char *TokenTypeStr(TokenType type) { return TypeStr[type]; }

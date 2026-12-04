@@ -5,7 +5,10 @@
 
 #include <stdlib.h>
 #include <string.h>
+
 #include "parser.h"
+
+#define DEFAULT_CASE_CAPACITY 32
 
 const int default_capacity = 32;
 int variableCount = 0;
@@ -20,25 +23,25 @@ void LabelBlock(Block* block, char* continue_label, char* break_label);
 // of variables. A direct memcpy seems like it could be ideal
 // at some size. Worth thinking about later.
 VariableMap* CopyVariableMap(VariableMap* m) {
-  VariableMap* copy = (VariableMap*) calloc(1, sizeof(VariableMap));
-  copy->variablesMap = (VariableKeyVal*) calloc(m->capacity, sizeof(VariableKeyVal));
+  VariableMap* copy = (VariableMap*)calloc(1, sizeof(VariableMap));
+  copy->variablesMap =
+      (VariableKeyVal*)calloc(m->capacity, sizeof(VariableKeyVal));
   copy->load_factor = 0.75;
   copy->capacity = m->capacity;
   for (int i = 0; i < m->capacity; ++i) {
     if (m->variablesMap[i].key != NULL) {
-      copy->variablesMap[i] = (VariableKeyVal) {
-          .key = m->variablesMap[i].key,
-          .val = m->variablesMap[i].val,
-          .from_current_block = false
-      };
+      copy->variablesMap[i] = (VariableKeyVal){.key = m->variablesMap[i].key,
+                                               .val = m->variablesMap[i].val,
+                                               .from_current_block = false};
     }
   }
   return copy;
 }
 
 VariableMap* MakeVariableMap() {
-  VariableMap* m = (VariableMap*) calloc(1, sizeof(VariableMap));
-  m->variablesMap = (VariableKeyVal*) calloc(default_capacity, sizeof(VariableKeyVal));
+  VariableMap* m = (VariableMap*)calloc(1, sizeof(VariableMap));
+  m->variablesMap =
+      (VariableKeyVal*)calloc(default_capacity, sizeof(VariableKeyVal));
   m->load_factor = 0.75;
   m->capacity = default_capacity;
   return m;
@@ -48,7 +51,7 @@ VariableMap* MakeVariableMap() {
 uint32_t Hash(const char* key) {
   uint32_t hash = 0x811c9dc5;
   for (int i = 0; key[i]; ++i) {
-    hash ^= (uint32_t) key[i];
+    hash ^= (uint32_t)key[i];
     hash *= 0x01000193;
   }
   return hash;
@@ -71,8 +74,8 @@ VariableKeyVal* VariableMapGet(VariableMap* m, char* key) {
 
 void VariableMapResize(VariableMap* m) {
   m->capacity <<= 1;
-  // Temporarily reset size... this allows us to reuse the MapPut function which will
-  // recount.
+  // Temporarily reset size... this allows us to reuse the MapPut function which
+  // will recount.
   m->size = 0;
   VariableKeyVal* temp_list = m->variablesMap;
   m->variablesMap = calloc(m->capacity, sizeof(VariableKeyVal));
@@ -84,13 +87,13 @@ void VariableMapResize(VariableMap* m) {
 }
 
 void VariableMapPut(VariableMap* m, char* key, char* val) {
-  if (m->size / (double) m->capacity > m->load_factor) {
+  if (m->size / (double)m->capacity > m->load_factor) {
     VariableMapResize(m);
   }
   uint32_t h = Hash(key);
   // Utilize power of two sizing, so we can use capacity as a size mask instead
   // of having to do a modulo.
-  uint32_t i =  h & (m->capacity - 1);
+  uint32_t i = h & (m->capacity - 1);
   while (m->variablesMap[i].key != NULL) {
     if (strcmp(m->variablesMap[i].key, key) == 0) {
       m->variablesMap[i].val = val;
@@ -285,9 +288,10 @@ void AddStatementGotoLabels(VariableMap* m, Statement* s) {
         exit(1);
       }
       char* v = malloc(sizeof(char) * 50);
-      // To prevent name collisions with functions we will fiddle with the label name.
-      // This is because function and labels can have the same name.
-      VariableMapPut(m, s->goto_label->identifier, AssignGotoLabel(v, s->goto_label->identifier));
+      // To prevent name collisions with functions we will fiddle with the label
+      // name. This is because function and labels can have the same name.
+      VariableMapPut(m, s->goto_label->identifier,
+                     AssignGotoLabel(v, s->goto_label->identifier));
       s->goto_label->identifier = v;
       AddStatementGotoLabels(m, s->goto_label->statement);
       break;
@@ -403,21 +407,22 @@ void AnalyzeSemantics(Program* program) {
 int loop_count = 0;
 
 char* NewLoopLabel() {
-  char* label = (char*) malloc(sizeof(char) * 10);
+  char* label = (char*)malloc(sizeof(char) * 10);
   snprintf(label, 10, "loop%d", loop_count++);
   return label;
 }
 
 void LabelStatement(Statement* s, char* continue_label, char* break_label) {
-  switch(s->type) {
+  switch (s->type) {
     case S_BREAK:
-      if (break_label  == NULL) {
+      if (break_label == NULL) {
         fprintf(stderr, "break statement outside of loop or switch\n");
         exit(1);
       }
       s->label_identifier = continue_label;
+      return;
     case S_CONTINUE:
-      if (continue_label  == NULL) {
+      if (continue_label == NULL) {
         fprintf(stderr, "continue statement outside of loop\n");
         exit(1);
       }
@@ -438,14 +443,18 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
     }
     case S_SWITCH: {
       char* new_label = NewLoopLabel();
-      LabelStatement(s->s_switch->body, new_label, new_label);
+      LabelStatement(s->s_switch->body, continue_label, new_label);
       s->s_switch->identifier = new_label;
       return;
     }
+    case S_DEFAULT:
+      LabelStatement(s->s_default->statement, continue_label, break_label);
+      return;
     case S_IF:
       LabelStatement(s->if_statement->statement, continue_label, break_label);
       if (s->if_statement->has_else) {
-        LabelStatement(s->if_statement->else_statement, continue_label, break_label);
+        LabelStatement(s->if_statement->else_statement, continue_label,
+                       break_label);
       }
       return;
     case S_BLOCK:
@@ -460,11 +469,36 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
 void LabelBlock(Block* block, char* continue_label, char* break_label) {
   for (int i = 0; i < block->list->length; ++i) {
     if (block->list->items[i]->type == B_STATEMENT) {
-      LabelStatement(block->list->items[i]->statement, continue_label, break_label);
+      LabelStatement(block->list->items[i]->statement, continue_label,
+                     break_label);
     }
   }
 }
 
+CaseList* AddCase(CaseList* list, Case c) {
+  if (list->size == list->capacity) {
+    Case* new = malloc(sizeof(Case) * list->capacity * 2);
+    memcpy(new, list->list, list->size * sizeof(Case));
+    free(list->list);
+    list->list = new;
+    list->size++;
+    list->capacity *= 2;
+  }
+  list->list[++(list->size)] = c;
+  return list;
+}
+
+CaseList* InitCaseList() {
+  CaseList* list = (CaseList*)malloc(sizeof(CaseList));
+  list->list = malloc(sizeof(Case) * DEFAULT_CASE_CAPACITY);
+  list->capacity = DEFAULT_CASE_CAPACITY;
+  list->size = 0;
+  return list;
+}
+
+void GatherSwitchCases(Block* block, SwitchStatement* curr) {}
+
 void AddLoopLabeling(Program* program) {
   LabelBlock(program->function->body, NULL, NULL);
+  GatherSwitchCases(program->function->body, NULL);
 }

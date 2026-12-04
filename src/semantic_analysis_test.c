@@ -1,33 +1,33 @@
 //
 // Created by Brian Bonafilia on 6/3/26.
 //
-#include <string.h>
 #include "semantic_analysis.h"
-#include "stdbool.h"
-#include "stdio.h"
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "test.h"
 
 #define RESULT(testPassed) !testPassed;
 
-int main() {
-  bool testPassed = true;
-
+void test_get_missing_key() {
   VariableMap* map = MakeVariableMap();
-  VariableKeyVal* got = VariableMapGet(map, "toot");
-  if (got != NULL) {
-    FreeMap(map);
-    return RESULT(false)
-  }
-  VariableMapPut(map, "test", "val");
-  got = VariableMapGet(map, "test");
-  if (got == NULL) {
-    testPassed = false;
-    fprintf(stderr, "Did not find expected value \"test\" from map\n");
-  }
-  if (strcmp(got->val, "val") != 0) {
-    testPassed = false;
-    fprintf(stderr, "Did not find expected value \"test\" from map\n");
-  }
-
+  ASSERT_TRUE(VariableMapGet(map, "toot") == NULL);
   FreeMap(map);
-  return RESULT(testPassed);
+}
+
+void test_put_and_get() {
+  VariableMap* map = MakeVariableMap();
+  VariableMapPut(map, "test", "val");
+  VariableKeyVal* got = VariableMapGet(map, "test");
+  ASSERT_TRUE(got != NULL);
+  ASSERT_STR_EQ(got->val, "val");
+  FreeMap(map);
+}
+
+int main() {
+  RUN_TEST(test_get_missing_key);
+  RUN_TEST(test_put_and_get);
+  TEST_SUMMARY();
 }

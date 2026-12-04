@@ -82,6 +82,8 @@ typedef struct DoWhile DoWhile;
 typedef struct For For;
 typedef struct ForInit ForInit;
 typedef struct GotoLabel GotoLabel;
+typedef struct Case Case;
+typedef struct CaseList CaseList;
 typedef struct SwitchStatement SwitchStatement;
 typedef struct CaseStatement CaseStatement;
 typedef struct DefaultStatement DefaultStatement;
@@ -225,10 +227,23 @@ struct IfStatement {
   Statement* else_statement;
 };
 
+struct Case {
+  int val;
+  bool is_default;
+  char* label;
+};
+
+struct CaseList {
+  int size;
+  int capacity;
+  Case* list;
+};
+
 struct SwitchStatement {
   Exp* cond;
   Statement* body;
   char* identifier;
+  Case* cases;
   // TODO: we need to track cases, for building eventual jump table or conditionals.
 };
 
