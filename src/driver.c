@@ -1,9 +1,11 @@
 #include "driver.h"
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+
 #include "arena.h"
 #include "codegen.h"
 #include "lexer.h"
@@ -33,7 +35,7 @@ void RemoveFileExtension(char* out_file) {
   *out_file = '\0';
 }
 
-void Preprocess(char* file_name) {
+void Preprocess(const char* file_name) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
   char* outfile = strdup(file_name);
@@ -95,12 +97,11 @@ void InternalCompile(char* file_name, Mode mode) {
     exit(0);
   }
 
-
   // Phase 4: Assembly Generation
   ArmProgram* arm_program = TranslateTacky(&arena, tacky_program);
   PrettyPrintAssemblyAST(arm_program);
   Arena scratch = allocate_arena(DEFAULT_MEM);
-  //scratch.next_ptr += 10;
+  // scratch.next_ptr += 10;
   ReplacePseudoRegisters(&scratch, arm_program);
   release(&scratch);
   PrettyPrintAssemblyAST(arm_program);
@@ -111,14 +112,19 @@ void InternalCompile(char* file_name, Mode mode) {
   WriteArmAssembly(arm_program, s_file);
 }
 
-void AssembleAndLink(char* file_name) {
+void AssembleAndLink(char* file_name, const char* output_file) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
-  char* outfile = strdup(file_name);
-  // Swap the file `extension type to .i from .c
-  RemoveFileExtension(outfile);
+  char* outfile;
+  if (output_file == NULL) {
+    char* f = strdup(file_name);
+    RemoveFileExtension(f);
+    outfile = f;
+  } else {
+    outfile = strdup(output_file);
+  }
   if (rc < 0) {
-    fprintf(stderr, "Failed to preprocess the file");
+    fprintf(stderr, "Failed to assemble and link the file\n");
     exit(2);
   }
   if (rc == 0) {
@@ -131,11 +137,12 @@ void AssembleAndLink(char* file_name) {
   free(outfile);
 }
 
-void Compile(char* file_name, Mode mode) {
+void Compile(char* file_name, const char* output_file, Mode mode,
+             bool compile_only) {
   Preprocess(file_name);
   ChangeFileExtension(file_name, PREPROCESSED_EXTENSION);
   InternalCompile(file_name, mode);
   ChangeFileExtension(file_name, ASSEMBLY_EXTENSION);
-  AssembleAndLink(file_name);
-  //CleanTemporaryFiles(file_name);
+  AssembleAndLink(file_name, output_file);
+  // CleanTemporaryFiles(file_name);
 }

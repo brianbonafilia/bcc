@@ -1,6 +1,8 @@
 #ifndef BCC_SRC_DRIVER_H
 #define BCC_SRC_DRIVER_H
 
+#include <stdbool.h>
+
 typedef enum {
   LEX,
   PARSE,
@@ -10,6 +12,6 @@ typedef enum {
   FULL
 } Mode;
 
-void Compile(char* file_name, Mode mode);
+void Compile(char* file_name, const char* out_file, Mode mode, bool compile_only);
 
 #endif // BCC_SRC_DRIVER_H

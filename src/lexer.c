@@ -305,6 +305,9 @@ Token NextToken(FILE *fp) {
     case ':':
       result.type = tColon;
       return result;
+    case ',':
+      result.type = tComma;
+      return result;
     case 'a' ... 'z':
     case 'A' ... 'Z':
     case '_':
