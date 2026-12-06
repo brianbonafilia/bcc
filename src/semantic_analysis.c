@@ -11,13 +11,15 @@
 #define DEFAULT_CASE_CAPACITY 32
 
 const int default_capacity = 32;
-int variableCount = 0;
-int labelCount = 0;
+int variable_count = 0;
+int label_count = 0;
+int case_count = 0;
 
 void ResolveBlock(VariableMap* map, Block* block);
 void AddBlockGotoLabels(VariableMap* map, Block* block);
 void CheckBlockGotoLabels(VariableMap* map, Block* block);
 void LabelBlock(Block* block, char* continue_label, char* break_label);
+void GatherSwitchCases(Block* block, SwitchStatement* curr);
 
 // Lazy copying of variable map, probably ideal when smaller number
 // of variables. A direct memcpy seems like it could be ideal
@@ -113,12 +115,17 @@ void FreeMap(VariableMap* m) {
 }
 
 char* AssignName(char* dst, char* name) {
-  sprintf(dst, "%s.%d", name, variableCount++);
+  sprintf(dst, "%s.%d", name, variable_count++);
   return dst;
 }
 
 char* AssignGotoLabel(char* dst, char* name) {
-  sprintf(dst, "L%s%d", name, labelCount);
+  sprintf(dst, "L%s%d", name, label_count);
+  return dst;
+}
+
+char* AssignCaseLabel(char* dst) {
+  sprintf(dst, "C.%d", case_count++);
   return dst;
 }
 
@@ -406,6 +413,12 @@ void AnalyzeSemantics(Program* program) {
 
 int loop_count = 0;
 
+char* NewSwitchLabel() {
+  char* label = (char*) malloc(10);
+  snprintf(label, 10, "switch.%d", loop_count++);
+  return label;
+}
+
 char* NewLoopLabel() {
   char* label = (char*)malloc(sizeof(char) * 10);
   snprintf(label, 10, "loop%d", loop_count++);
@@ -419,7 +432,7 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
         fprintf(stderr, "break statement outside of loop or switch\n");
         exit(1);
       }
-      s->label_identifier = continue_label;
+      s->label_identifier = break_label;
       return;
     case S_CONTINUE:
       if (continue_label == NULL) {
@@ -442,13 +455,16 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
       return;
     }
     case S_SWITCH: {
-      char* new_label = NewLoopLabel();
+      char* new_label = NewSwitchLabel();
       LabelStatement(s->s_switch->body, continue_label, new_label);
       s->s_switch->identifier = new_label;
       return;
     }
     case S_DEFAULT:
       LabelStatement(s->s_default->statement, continue_label, break_label);
+      return;
+    case S_CASE:
+      LabelStatement(s->s_case->statement, continue_label, break_label);
       return;
     case S_IF:
       LabelStatement(s->if_statement->statement, continue_label, break_label);
@@ -476,15 +492,29 @@ void LabelBlock(Block* block, char* continue_label, char* break_label) {
 }
 
 CaseList* AddCase(CaseList* list, Case c) {
+  if (c.is_default && list->has_default) {
+    fprintf(stderr, "duplicate default cases found in switch statement\n");
+    exit(1);
+  }
+  if (c.is_default) {
+    list->has_default = true;
+    list->default_label = c.label;
+    return list;
+  }
+  for (int i = 0; i < list->size; ++i) {
+    if (!c.is_default && list->list[i].val == c.val) {
+      fprintf(stderr, "duplicate cases found in switch statement\n");
+      exit(1);
+    }
+  }
   if (list->size == list->capacity) {
     Case* new = malloc(sizeof(Case) * list->capacity * 2);
     memcpy(new, list->list, list->size * sizeof(Case));
     free(list->list);
     list->list = new;
-    list->size++;
     list->capacity *= 2;
   }
-  list->list[++(list->size)] = c;
+  list->list[(list->size)++] = c;
   return list;
 }
 
@@ -496,7 +526,75 @@ CaseList* InitCaseList() {
   return list;
 }
 
-void GatherSwitchCases(Block* block, SwitchStatement* curr) {}
+void FreeCaseList(CaseList* list) {
+  free(list->list);
+  free(list);
+}
+
+void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
+  switch (s->type) {
+    case S_DEFAULT:
+      if (curr == NULL) {
+        fprintf(stderr, "default statement outside of switch\n");
+        exit(1);
+      }
+      s->s_default->identifier = malloc(50);
+      AddCase(curr->cases,
+              (Case){.is_default = true,
+                     .label = AssignCaseLabel(s->s_default->identifier)});
+      GatherSwitchCaseFromStatement(s->s_default->statement, curr);
+      return;
+    case S_CASE:
+      // TODO: consider evaluating expressions to see if they end as constants
+      // not really needed for our toy compiler at the moment.
+      if (s->s_case->cond->type != eConst) {
+        fprintf(stderr, "non-const case value\n");
+        exit(1);
+      }
+      if (curr == NULL) {
+        fprintf(stderr, "case statement found outside of a switch block\n");
+        exit(1);
+      }
+      s->s_case->identifier = malloc(50);
+      AddCase(curr->cases,
+              (Case){.val = s->s_case->cond->const_val,
+                     .label = AssignCaseLabel(s->s_case->identifier)});
+      GatherSwitchCaseFromStatement(s->s_case->statement, curr);
+      return;
+    case S_SWITCH: {
+      s->s_switch->cases = InitCaseList();
+      GatherSwitchCaseFromStatement(s->s_switch->body, s->s_switch);
+      return;
+    }
+    case S_BLOCK:
+      GatherSwitchCases(s->block, curr);
+      return;
+    case S_WHILE:
+    case S_DO_WHILE:
+      GatherSwitchCaseFromStatement(s->s_while->body, curr);
+      return;
+    case S_FOR:
+      GatherSwitchCaseFromStatement(s->s_for->body, curr);
+      return;
+    case S_IF:
+      GatherSwitchCaseFromStatement(s->if_statement->statement, curr);
+      if (s->if_statement->has_else) {
+        GatherSwitchCaseFromStatement(s->if_statement->else_statement, curr);
+      }
+      return;
+    case S_GOTO_LABEL:
+      GatherSwitchCaseFromStatement(s->goto_label->statement, curr);
+      return;
+  }
+}
+
+void GatherSwitchCases(Block* block, SwitchStatement* curr) {
+  for (int i = 0; i < block->list->length; ++i) {
+    if (block->list->items[i]->type == B_STATEMENT) {
+      GatherSwitchCaseFromStatement(block->list->items[i]->statement, curr);
+    }
+  }
+}
 
 void AddLoopLabeling(Program* program) {
   LabelBlock(program->function->body, NULL, NULL);

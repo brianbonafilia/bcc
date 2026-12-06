@@ -236,6 +236,8 @@ struct Case {
 struct CaseList {
   int size;
   int capacity;
+  bool has_default;
+  char* default_label;
   Case* list;
 };
 
@@ -243,7 +245,7 @@ struct SwitchStatement {
   Exp* cond;
   Statement* body;
   char* identifier;
-  Case* cases;
+  CaseList* cases;
   // TODO: we need to track cases, for building eventual jump table or conditionals.
 };
 

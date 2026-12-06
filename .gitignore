@@ -1,4 +1,5 @@
 build/
+build-ubsan/
 .idea/
 cmake-build-debug/
 .*.swp

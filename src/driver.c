@@ -14,8 +14,8 @@
 #define PREPROCESSED_EXTENSION 'i'
 #define ASSEMBLY_EXTENSION 'S'
 
-// 16 pages, will mess with this eventually.
-#define DEFAULT_MEM (4096 * 16)
+// 32 pages, will mess with this eventually.
+#define DEFAULT_MEM (4096 * 32)
 
 void ChangeFileExtension(char* out_file, char extension) {
   while (*out_file != '\0') {

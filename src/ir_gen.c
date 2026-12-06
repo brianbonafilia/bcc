@@ -7,13 +7,14 @@
 #include "parser.h"
 
 int tmp_count = 0;
-int label_count = 0;
+int cond_label_count = 0;
 
 TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf);
 bool EmitTackyBlock(Arena* arena, Block* block, TackyFunction* tf);
 void EmitJump(Arena* a, char* label, TackyFunction* tf);
 void EmitTackyDeclaration(Arena* a, Declaration* d, TackyFunction* tf);
 bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf);
+void EmitBreakJump(Arena* a, char* label, TackyFunction* tf);
 
 // Assumes no allocations concurrently.
 void AppendInstruction(Arena* arena, TackyFunction* tf, TackyInstruction instr) {
@@ -122,10 +123,10 @@ bool ShouldExpandBinary(Exp* exp) {
 void AssignIfJmpLabel(IfJumpType t, char* dst) {
   switch (t) {
     case I_JMP_ELSE:
-      snprintf(dst, 20, "else_%d", label_count++);
+      snprintf(dst, 20, "else_%d", cond_label_count++);
       return;
     case I_JMP_END:
-      snprintf(dst, 20, "end_%d", label_count++);
+      snprintf(dst, 20, "end_%d", cond_label_count++);
       return;
     default:
       fprintf(stderr, "unexpected if jmp type\n");
@@ -136,10 +137,10 @@ void AssignIfJmpLabel(IfJumpType t, char* dst) {
 void AssignLabel(BinaryOp op, char* dst) {
   switch (op) {
     case LOGICAL_AND:
-      snprintf(dst, 20, "false_%d", label_count++);
+      snprintf(dst, 20, "false_%d", cond_label_count++);
       return;
     case LOGICAL_OR:
-      snprintf(dst, 20, "true_%d", label_count++);
+      snprintf(dst, 20, "true_%d", cond_label_count++);
       return;
     default:
       fprintf(stderr, "bad label op code\n");
@@ -189,7 +190,7 @@ TackyVal ExpandBinaryExp(Arena* arena, BinaryExp exp, TackyFunction* tf) {
   AppendInstruction(arena, tf, copy);
   TackyInstruction endJump;
   endJump.type = TACKY_JMP;
-  snprintf(endJump.jump_cond.target, 20, "end_%d", label_count++);
+  snprintf(endJump.jump_cond.target, 20, "end_%d", cond_label_count++);
   AppendInstruction(arena, tf, endJump);
 
   TackyInstruction label;
@@ -449,6 +450,42 @@ void EmitJump(Arena* a, char* label, TackyFunction* tf) {
   AppendInstruction(a, tf, t_instr);
 }
 
+void EmitTackySwitch(Arena* a, SwitchStatement* sw, TackyFunction* tf) {
+  TackyVal cond = EmitTacky(a, sw->cond, tf);
+  // TODO: since we only have ints let's work with that to start
+  TackyVal dst = {.type = TACKY_VAR};
+  sprintf(dst.identifier, "tmp.%d", tmp_count++);
+  for (int i = 0; i < sw->cases->size; ++i) {
+    TackyInstruction t_instr = {
+        .type = TACKY_BINARY,
+        .binary.op = TACKY_EQUAL,
+        .binary.left = cond,
+        .binary.right = (TackyVal){.type = TACKY_CONST, .const_val = sw->cases->list[i].val},
+        .binary.dst = dst,
+    };
+    AppendInstruction(a, tf, t_instr);
+    TackyInstruction t_jmp = {
+        .type = TACKY_JMP_NZ,
+        .jump_cond = (JumpCond) {
+            .val = dst
+        }
+    };
+    sprintf(t_jmp.jump_cond.target, "%s", sw->cases->list[i].label);
+    AppendInstruction(a, tf, t_jmp);
+  }
+  if (sw->cases->has_default) {
+    TackyInstruction t_jmp = {
+      .type = TACKY_JMP,
+      .jump_cond = (JumpCond){.val = dst}
+    };
+    sprintf(t_jmp.jump_cond.target, "%s", sw->cases->default_label);
+    AppendInstruction(a, tf, t_jmp);
+  }
+  EmitBreakJump(a, sw->identifier, tf);
+  EmitTackyStatement(a, sw->body, tf);
+  EmitBreakLoopLabel(a, sw->identifier, tf);
+}
+
 TackyVal EmitMaybeExp(Arena* a, Exp* exp, TackyFunction* tf) {
   if (exp != NULL) {
     return EmitTacky(a, exp, tf);
@@ -503,6 +540,12 @@ void EmitTackyDoWhile(Arena* a, While* w, TackyFunction* tf) {
   EmitBreakLoopLabel(a, w->identifier, tf);
 }
 
+void EmitBreakJump(Arena* a, char* label, TackyFunction* tf) {
+  char b_label[20];
+  snprintf(b_label, 20, "b_%s", label);
+  EmitJump(a, b_label, tf);
+}
+
 // EmitTackyStatement emits tacky code, and returns true if the statement is a return statement.
 bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
   switch (s->type) {
@@ -515,18 +558,18 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
     case S_FOR:
       EmitTackyForLoop(a, s->s_for, tf);
       return false;
+    case S_SWITCH:
+      EmitTackySwitch(a, s->s_switch, tf);
+      return false;
     case S_CONTINUE: {
       char label[20];
       snprintf(label, 20, "c_%s", s->label_identifier);
       EmitJump(a, label, tf);
       return false;
     }
-    case S_BREAK: {
-      char label[20];
-      snprintf(label, 20, "b_%s", s->label_identifier);
-      EmitJump(a, label, tf);
+    case S_BREAK:
+      EmitBreakJump(a, s->label_identifier, tf);
       return false;
-    }
     case S_BLOCK:
       return EmitTackyBlock(a, s->block, tf);
     case S_NULL:
@@ -584,6 +627,22 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
       snprintf(t_label.label, 20, "%s", s->goto_label->identifier);
       AppendInstruction(a, tf, t_label);
       return EmitTackyStatement(a, s->goto_label->statement, tf);
+    }
+    case S_DEFAULT: {
+      TackyInstruction t_label = {
+          .type = TACKY_LABEL,
+      };
+      snprintf(t_label.label, 20, "%s", s->s_default->identifier);
+      AppendInstruction(a, tf, t_label);
+      return EmitTackyStatement(a, s->s_default->statement, tf);
+    }
+    case S_CASE: {
+      TackyInstruction t_label = {
+          .type = TACKY_LABEL,
+      };
+      snprintf(t_label.label, 20, "%s", s->s_case->identifier);
+      AppendInstruction(a, tf, t_label);
+      return EmitTackyStatement(a, s->s_case->statement, tf);
     }
     case S_EXP:
       EmitTacky(a, s->exp, tf);

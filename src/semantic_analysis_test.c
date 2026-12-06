@@ -9,8 +9,6 @@
 
 #include "test.h"
 
-#define RESULT(testPassed) !testPassed;
-
 void test_get_missing_key() {
   VariableMap* map = MakeVariableMap();
   ASSERT_TRUE(VariableMapGet(map, "toot") == NULL);
