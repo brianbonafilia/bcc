@@ -1,9 +1,11 @@
-#include <stdio.h>
-#include <stdbool.h>
-#include <assert.h>
-#include <string.h>
-#include "arena.h"
 #include "ir_gen.h"
+
+#include <assert.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "arena.h"
 #include "parser.h"
 
 int tmp_count = 0;
@@ -17,7 +19,8 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf);
 void EmitBreakJump(Arena* a, char* label, TackyFunction* tf);
 
 // Assumes no allocations concurrently.
-void AppendInstruction(Arena* arena, TackyFunction* tf, TackyInstruction instr) {
+void AppendInstruction(Arena* arena, TackyFunction* tf,
+                       TackyInstruction instr) {
   if (tf->instr_length == 0) {
     tf->instructions = arena_alloc(arena, sizeof(TackyInstruction));
   } else {
@@ -176,16 +179,14 @@ TackyVal ExpandBinaryExp(Arena* arena, BinaryExp exp, TackyFunction* tf) {
   // if we make it this far, mark as true if AND false if OR. and jump to end
   TackyInstruction copy = {
       .type = TACKY_COPY,
-      .copy = (TackyCopy) {
-          .src = (TackyVal) {
-              .type = TACKY_CONST,
-              .const_val = exp.op == LOGICAL_AND ? 1 : 0,
-          },
-          .dst = (TackyVal) {
-              .type = TACKY_VAR,
-          }
-      }
-  };
+      .copy = (TackyCopy){.src =
+                              (TackyVal){
+                                  .type = TACKY_CONST,
+                                  .const_val = exp.op == LOGICAL_AND ? 1 : 0,
+                              },
+                          .dst = (TackyVal){
+                              .type = TACKY_VAR,
+                          }}};
   sprintf(copy.copy.dst.identifier, "tmp.%d", tmp_count++);
   AppendInstruction(arena, tf, copy);
   TackyInstruction endJump;
@@ -220,18 +221,15 @@ TackyVal EmitUnaryAssignment(Arena* a, Exp* exp, TackyFunction* tf) {
       exit(1);
   }
   // Add or subtract one, then throw it back into the src.
-  TackyInstruction instr = {
-      .type = TACKY_BINARY,
-      .binary = (TackyBinary) {
-          .op = op,
-          .left = src,
-          .right = (TackyVal) {
-              .type = TACKY_CONST,
-              .const_val = 1,
-          },
-          .dst = src
-      }
-  };
+  TackyInstruction instr = {.type = TACKY_BINARY,
+                            .binary = (TackyBinary){.op = op,
+                                                    .left = src,
+                                                    .right =
+                                                        (TackyVal){
+                                                            .type = TACKY_CONST,
+                                                            .const_val = 1,
+                                                        },
+                                                    .dst = src}};
   AppendInstruction(a, tf, instr);
   return src;
 }
@@ -252,27 +250,22 @@ TackyVal EmitPostfixAssignment(Arena* a, Exp* exp, TackyFunction* tf) {
   }
   TackyVal dst = {.type = TACKY_VAR};
   sprintf(dst.identifier, "tmp.%d", tmp_count++);
-  TackyInstruction copy_instr = {
-      .type = TACKY_COPY,
-      .copy = (TackyCopy) {
-          .src = src,
-          .dst = dst,
-      }
-  };
+  TackyInstruction copy_instr = {.type = TACKY_COPY,
+                                 .copy = (TackyCopy){
+                                     .src = src,
+                                     .dst = dst,
+                                 }};
   AppendInstruction(a, tf, copy_instr);
   // Add or subtract one, then throw it back into the src.
-  TackyInstruction instr = {
-      .type = TACKY_BINARY,
-      .binary = (TackyBinary) {
-          .op = op,
-          .left = src,
-          .right = (TackyVal) {
-              .type = TACKY_CONST,
-              .const_val = 1,
-          },
-          .dst = src
-      }
-  };
+  TackyInstruction instr = {.type = TACKY_BINARY,
+                            .binary = (TackyBinary){.op = op,
+                                                    .left = src,
+                                                    .right =
+                                                        (TackyVal){
+                                                            .type = TACKY_CONST,
+                                                            .const_val = 1,
+                                                        },
+                                                    .dst = src}};
   AppendInstruction(a, tf, instr);
   return dst;
 }
@@ -280,56 +273,40 @@ TackyVal EmitPostfixAssignment(Arena* a, Exp* exp, TackyFunction* tf) {
 TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
   switch (exp->type) {
     case eConst: {
-      TackyVal const_val = {.type = TACKY_CONST, .const_val =  exp->const_val};
+      TackyVal const_val = {.type = TACKY_CONST, .const_val = exp->const_val};
       return const_val;
     }
     case eConditional: {
       TackyVal c = EmitTacky(arena, exp->conditional_exp.cond, tf);
-      TackyInstruction t_instr = {
-          .type = TACKY_JMP_Z,
-          .jump_cond = (JumpCond) {
-              .val = c,
-          }
-      };
+      TackyInstruction t_instr = {.type = TACKY_JMP_Z,
+                                  .jump_cond = (JumpCond){
+                                      .val = c,
+                                  }};
       AssignIfJmpLabel(I_JMP_ELSE, t_instr.jump_cond.target);
       AppendInstruction(arena, tf, t_instr);
       char* else_label = strdup(t_instr.jump_cond.target);
       TackyVal if_val = EmitTacky(arena, exp->conditional_exp.left, tf);
-      TackyVal result = {
-          .type = TACKY_VAR
-      };
+      TackyVal result = {.type = TACKY_VAR};
       sprintf(result.identifier, "tmp.%d", tmp_count++);
-      t_instr = (TackyInstruction) {
-          .type = TACKY_COPY,
-          .copy = (TackyCopy) {
-              .src = if_val,
-              .dst = result
-          }
-      };
+      t_instr =
+          (TackyInstruction){.type = TACKY_COPY,
+                             .copy = (TackyCopy){.src = if_val, .dst = result}};
       AppendInstruction(arena, tf, t_instr);
-      t_instr = (TackyInstruction) {
+      t_instr = (TackyInstruction){
           .type = TACKY_JMP,
       };
       AssignIfJmpLabel(I_JMP_END, t_instr.label);
       char* end_label = strdup(t_instr.label);
       AppendInstruction(arena, tf, t_instr);
-      t_instr = (TackyInstruction) {
-          .type = TACKY_LABEL
-      };
+      t_instr = (TackyInstruction){.type = TACKY_LABEL};
       snprintf(t_instr.label, 20, "%s", else_label);
       AppendInstruction(arena, tf, t_instr);
       TackyVal else_val = EmitTacky(arena, exp->conditional_exp.right, tf);
-      t_instr = (TackyInstruction) {
+      t_instr = (TackyInstruction){
           .type = TACKY_COPY,
-          .copy = (TackyCopy) {
-              .src = else_val,
-              .dst = result
-          }
-      };
+          .copy = (TackyCopy){.src = else_val, .dst = result}};
       AppendInstruction(arena, tf, t_instr);
-      t_instr = (TackyInstruction) {
-          .type = TACKY_LABEL
-      };
+      t_instr = (TackyInstruction){.type = TACKY_LABEL};
       snprintf(t_instr.label, 20, "%s", end_label);
       AppendInstruction(arena, tf, t_instr);
       free(end_label);
@@ -344,12 +321,10 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       TackyVal dst = {.type = TACKY_VAR};
       sprintf(dst.identifier, "tmp.%d", tmp_count++);
       TackyUnaryOp op = ConvertOp(exp->unary_exp.op_type);
-      TackyInstruction t_instr = {
-          .type = TACKY_UNARY,
-          .unary.op = op,
-          .unary.src = src,
-          .unary.dst = dst
-      };
+      TackyInstruction t_instr = {.type = TACKY_UNARY,
+                                  .unary.op = op,
+                                  .unary.src = src,
+                                  .unary.dst = dst};
       AppendInstruction(arena, tf, t_instr);
       return dst;
     }
@@ -380,14 +355,14 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       sprintf(dst.identifier, "%s", exp->assignment.left->identifier);
       TackyInstruction t_instr;
       if (exp->assignment.type == A_EQUALS) {
-        t_instr = (TackyInstruction) {
+        t_instr = (TackyInstruction){
             .type = TACKY_COPY,
             .copy.src = right,
             .copy.dst = dst,
         };
       } else {
         TackyBinaryOp op = BinaryAssignmentOp(exp->assignment.type);
-        t_instr = (TackyInstruction) {
+        t_instr = (TackyInstruction){
             .type = TACKY_BINARY,
             .binary.op = op,
             .binary.left = dst,
@@ -403,7 +378,6 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       sprintf(dst.identifier, "%s", exp->identifier);
       return dst;
     }
-
   }
 }
 
@@ -431,13 +405,12 @@ void EmitBreakLoopLabel(Arena* a, char* label, TackyFunction* tf) {
   AppendInstruction(a, tf, t_label);
 }
 
-void EmitJumpLoopCond(Arena* a, TackyInstrType t, TackyVal c, char* label, TackyFunction* tf) {
-  TackyInstruction t_instr = {
-      .type = t,
-      .jump_cond = (JumpCond) {
-          .val = c,
-      }
-  };
+void EmitJumpLoopCond(Arena* a, TackyInstrType t, TackyVal c, char* label,
+                      TackyFunction* tf) {
+  TackyInstruction t_instr = {.type = t,
+                              .jump_cond = (JumpCond){
+                                  .val = c,
+                              }};
   snprintf(t_instr.jump_cond.target, 20, "%s", label);
   AppendInstruction(a, tf, t_instr);
 }
@@ -460,24 +433,19 @@ void EmitTackySwitch(Arena* a, SwitchStatement* sw, TackyFunction* tf) {
         .type = TACKY_BINARY,
         .binary.op = TACKY_EQUAL,
         .binary.left = cond,
-        .binary.right = (TackyVal){.type = TACKY_CONST, .const_val = sw->cases->list[i].val},
+        .binary.right = (TackyVal){.type = TACKY_CONST,
+                                   .const_val = sw->cases->list[i].val},
         .binary.dst = dst,
     };
     AppendInstruction(a, tf, t_instr);
-    TackyInstruction t_jmp = {
-        .type = TACKY_JMP_NZ,
-        .jump_cond = (JumpCond) {
-            .val = dst
-        }
-    };
+    TackyInstruction t_jmp = {.type = TACKY_JMP_NZ,
+                              .jump_cond = (JumpCond){.val = dst}};
     sprintf(t_jmp.jump_cond.target, "%s", sw->cases->list[i].label);
     AppendInstruction(a, tf, t_jmp);
   }
   if (sw->cases->has_default) {
-    TackyInstruction t_jmp = {
-      .type = TACKY_JMP,
-      .jump_cond = (JumpCond){.val = dst}
-    };
+    TackyInstruction t_jmp = {.type = TACKY_JMP,
+                              .jump_cond = (JumpCond){.val = dst}};
     sprintf(t_jmp.jump_cond.target, "%s", sw->cases->default_label);
     AppendInstruction(a, tf, t_jmp);
   }
@@ -490,7 +458,7 @@ TackyVal EmitMaybeExp(Arena* a, Exp* exp, TackyFunction* tf) {
   if (exp != NULL) {
     return EmitTacky(a, exp, tf);
   }
-  return (TackyVal) {};
+  return (TackyVal){};
 }
 
 void EmitForInit(Arena* a, ForInit* for_init, TackyFunction* tf) {
@@ -546,7 +514,8 @@ void EmitBreakJump(Arena* a, char* label, TackyFunction* tf) {
   EmitJump(a, b_label, tf);
 }
 
-// EmitTackyStatement emits tacky code, and returns true if the statement is a return statement.
+// EmitTackyStatement emits tacky code, and returns true if the statement is a
+// return statement.
 bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
   switch (s->type) {
     case S_DO_WHILE:
@@ -576,17 +545,13 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
       return false;
     case S_IF: {
       TackyVal c = EmitTacky(a, s->if_statement->cond, tf);
-      TackyInstruction t_instr = {
-          .type = TACKY_JMP_Z,
-          .jump_cond = (JumpCond) {
-              .val = c,
-          }
-      };
+      TackyInstruction t_instr = {.type = TACKY_JMP_Z,
+                                  .jump_cond = (JumpCond){
+                                      .val = c,
+                                  }};
       if (s->if_statement->has_else) {
         AssignIfJmpLabel(I_JMP_ELSE, t_instr.label);
-        TackyInstruction t_jmp = {
-            .type = TACKY_JMP
-        };
+        TackyInstruction t_jmp = {.type = TACKY_JMP};
         AssignIfJmpLabel(I_JMP_END, t_jmp.label);
         AppendInstruction(a, tf, t_instr);
         EmitTackyStatement(a, s->if_statement->statement, tf);
@@ -649,10 +614,7 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
       return false;
     case S_RETURN: {
       TackyVal src = EmitTacky(a, s->exp, tf);
-      TackyInstruction return_instr = {
-          .type = TACKY_RETURN,
-          .return_val = src
-      };
+      TackyInstruction return_instr = {.type = TACKY_RETURN, .return_val = src};
       AppendInstruction(a, tf, return_instr);
       return true;
     }
@@ -703,10 +665,7 @@ TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
   if (!EmitTackyBlock(arena, func->body, tf)) {
     TackyInstruction ret = {
         .type = TACKY_RETURN,
-        .return_val = (TackyVal) {
-            .type = TACKY_CONST,
-            .const_val = 0
-        },
+        .return_val = (TackyVal){.type = TACKY_CONST, .const_val = 0},
     };
     AppendInstruction(arena, tf, ret);
   }
@@ -715,7 +674,9 @@ TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
 
 TackyProgram* EmitTackyProgram(Arena* arena, Program* program) {
   TackyProgram* pgrm = arena_alloc(arena, sizeof(TackyProgram));
-  pgrm->function_def = EmitTackyFunction(arena, program->function);
+  for (int i = 0; i < program->function_declarations->length; ++i) {
+    pgrm->function_def =
+        EmitTackyFunction(arena, program->function_declarations->items[i]->fun);
+  }
   return pgrm;
 }
-

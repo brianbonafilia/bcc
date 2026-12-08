@@ -112,7 +112,8 @@ void InternalCompile(char* file_name, Mode mode) {
   WriteArmAssembly(arm_program, s_file);
 }
 
-void AssembleAndLink(char* file_name, const char* output_file) {
+void AssembleAndLink(char* file_name, const char* output_file,
+                     bool compile_only) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
   char* outfile;
@@ -128,7 +129,11 @@ void AssembleAndLink(char* file_name, const char* output_file) {
     exit(2);
   }
   if (rc == 0) {
-    char* argv[] = {"gcc", file_name_copy, "-o", outfile, NULL};
+    char** argv =
+        compile_only
+            ? (char*[]){"gcc", "-c", file_name_copy, "-o", outfile, NULL}
+            : (char*[]){"gcc", file_name_copy, "-o", outfile, NULL};
+
     execvp("/usr/bin/gcc", argv);
   } else {
     wait(&rc);
@@ -143,6 +148,6 @@ void Compile(char* file_name, const char* output_file, Mode mode,
   ChangeFileExtension(file_name, PREPROCESSED_EXTENSION);
   InternalCompile(file_name, mode);
   ChangeFileExtension(file_name, ASSEMBLY_EXTENSION);
-  AssembleAndLink(file_name, output_file);
+  AssembleAndLink(file_name, output_file, compile_only);
   // CleanTemporaryFiles(file_name);
 }

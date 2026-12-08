@@ -147,6 +147,7 @@ Token NextToken(FILE *fp);
 TokenList Lex(FILE *fp);
 
 Token DequeueToken(TokenList *token_list);
+void UndoDequeue(TokenList* list);
 
 const char *TokenTypeStr(TokenType type);
 #endif //BCC_SRC_LEXER_H

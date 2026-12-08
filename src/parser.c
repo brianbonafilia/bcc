@@ -1,15 +1,17 @@
-#include <string.h>
+#include "parser.h"
+
 #include <assert.h>
 #include <stdbool.h>
+#include <string.h>
+
 #include "arena.h"
-#include "parser.h"
 #include "lexer.h"
 
 Block* ParseBlock(Arena* arena, TokenList* list);
 Exp* ParseFactor(Arena* arena, TokenList* list);
 Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence);
 BlockItem* ParseBlockItem(Arena* arena, TokenList* list);
-Declaration* ParseDeclaration(Arena* arena, TokenList* list);
+Declaration* ParseDeclaration(Arena* arena, TokenList* list, bool variable_only);
 
 bool IsUnaryAssignment(UnaryOp op) {
   switch (op) {
@@ -94,6 +96,26 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
       break;
     case tIdentifier:
       e = arena_alloc(arena, sizeof(Exp));
+      // assume function, treat with highest precedence.
+      if (list->tokens[0].type == tOpenParen) {
+        DequeueToken(list);
+        e->type = eFunCall;
+        e->fun_call.name = arena_alloc(arena, strlen(token.value) + 1);
+        strcpy(e->fun_call.name, token.value);
+        e->fun_call.args = arena_alloc(arena, sizeof(ArgList));
+        int params = 0;
+        bool has_more_params = list->tokens[0].type != tCloseParen;
+        while (has_more_params) {
+          LIST_APPEND(arena, e->fun_call.args, ParseExp(arena, list, 0));
+          if (list->tokens[0].type != tComma) {
+            has_more_params = false;
+          } else {
+            DequeueToken(list);
+          }
+        }
+        ExpectTokenType(DequeueToken(list), tCloseParen);
+        break;
+      }
       e->type = eVar;
       e->identifier = arena_alloc(arena, strlen(token.value) + 1);
       strcpy(e->identifier, token.value);
@@ -107,10 +129,7 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
   while (IsPostFixOp(next_token->type)) {
     Exp* next = arena_alloc(arena, sizeof(Exp));
     next->type = ePostFix;
-    next->post_fix = (PostFix) {
-        .exp = e,
-        .op = ToPostFixOp(next_token->type)
-    };
+    next->post_fix = (PostFix){.exp = e, .op = ToPostFixOp(next_token->type)};
     e = next;
     DequeueToken(list);
     next_token = &list->tokens[0];
@@ -166,7 +185,6 @@ BinaryOp ParseBinop(Token token) {
       exit(2);
   }
 }
-
 
 // Works for now, probably could be done more efficiently.
 bool IsBinaryOp(TokenType t) {
@@ -317,47 +335,39 @@ Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence) {
   Exp* left = ParseFactor(arena, list);
   Token* next_token = &list->tokens[0];
   while (IsBinaryOp(next_token->type) &&
-      Precedence(next_token->type) >= min_precedence) {
+         Precedence(next_token->type) >= min_precedence) {
     if (IsAssignmentToken(next_token->type)) {
       DequeueToken(list);
       Exp* right = ParseExp(arena, list, Precedence(next_token->type));
       Exp* a = arena_alloc(arena, sizeof(Exp));
-      *a = (Exp) {
-          .type = eAssignment,
-          .assignment = (Assignment) {
-              .left = left,
-              .right = right,
-              .type  = ToAssignmentType(next_token->type)
-          }
-      };
+      *a = (Exp){.type = eAssignment,
+                 .assignment =
+                     (Assignment){.left = left,
+                                  .right = right,
+                                  .type = ToAssignmentType(next_token->type)}};
       left = a;
     } else if (next_token->type == tQuestion) {
       Exp* middle = ParseConditionalMiddle(arena, list);
-      // Since it is right associative, we set the precedence to next_token, rather than
-      // adding 1 like we do elsewhere.
+      // Since it is right associative, we set the precedence to next_token,
+      // rather than adding 1 like we do elsewhere.
       Exp* right = ParseExp(arena, list, Precedence(next_token->type));
       Exp* new_left = arena_alloc(arena, sizeof(Exp));
-      *new_left = (Exp) {
+      *new_left = (Exp){
           .type = eConditional,
-          .conditional_exp = (ConditionalExp) {
-              .cond = left,
-              .left = middle,
-              .right = right
-          },
+          .conditional_exp =
+              (ConditionalExp){.cond = left, .left = middle, .right = right},
       };
       left = new_left;
     } else {
       BinaryOp op = ParseBinop(DequeueToken(list));
       Exp* right = ParseExp(arena, list, Precedence(next_token->type) + 1);
       Exp* binexp = arena_alloc(arena, sizeof(Exp));
-      *binexp = (Exp) {
-          .type = eBinaryExp,
-          .binary_exp = (BinaryExp) {
-              .op = op,
-              .left = left,
-              .right = right,
-          }
-      };
+      *binexp = (Exp){.type = eBinaryExp,
+                      .binary_exp = (BinaryExp){
+                          .op = op,
+                          .left = left,
+                          .right = right,
+                      }};
       left = binexp;
     }
     next_token = &list->tokens[0];
@@ -379,7 +389,7 @@ ForInit* ParseForInit(Arena* arena, TokenList* list) {
   ForInit* init = arena_alloc(arena, sizeof(ForInit));
   if (list->tokens[0].type == tInt) {
     init->type = FI_DECLARATION;
-    init->dec = ParseDeclaration(arena, list);
+    init->dec = ParseDeclaration(arena, list, true);
     return init;
   }
   init->type = FI_EXP;
@@ -504,7 +514,40 @@ Statement* ParseStatement(Arena* arena, TokenList* list) {
   }
 }
 
-Declaration* ParseDeclaration(Arena* arena, TokenList* list) {
+Function* ParseFunDecl(Arena* a, TokenList* list) {
+  Function* f = (Function*)arena_alloc(a, sizeof(Function));
+  ExpectTokenType(DequeueToken(list), tOpenParen);
+  if (list->tokens[0].type == tVoid) {
+    f->params = NULL;
+    DequeueToken(list);
+  } else {
+    int params = 0;
+    bool has_more_params = true;
+    f->params = arena_alloc(a, sizeof(ParamList));
+    while (has_more_params) {
+      ExpectTokenType(DequeueToken(list), tInt);
+      Token t = DequeueToken(list);
+      ExpectTokenType(t, tIdentifier);
+      char* param = arena_alloc(a, strlen(t.value) + 1);
+      LIST_APPEND(a, f->params, param);
+      if (list->tokens[0].type != tComma) {
+        has_more_params = false;
+      } else {
+        DequeueToken(list);
+      }
+    }
+  }
+  ExpectTokenType(DequeueToken(list), tCloseParen);
+  if (list->tokens[0].type == tOpenBrace) {
+    DequeueToken(list);
+    f->body = ParseBlock(a, list);
+    return f;
+  }
+  ExpectTokenType(DequeueToken(list), tSemicolin);
+  return f;
+}
+
+Declaration* ParseDeclaration(Arena* arena, TokenList* list, bool variable_only) {
   Declaration* dec = arena_alloc(arena, sizeof(Declaration));
   ExpectTokenType(DequeueToken(list), tInt);
   Token token = DequeueToken(list);
@@ -514,11 +557,24 @@ Declaration* ParseDeclaration(Arena* arena, TokenList* list) {
   token = DequeueToken(list);
   // No initialization
   if (token.type == tSemicolin) {
+    dec->type = D_VARIABLE_DECL;
     return dec;
   }
-  ExpectTokenType(token, tAssignment);
-  dec->init = ParseExp(arena, list, 0);
-  ExpectTokenType(DequeueToken(list), tSemicolin);
+  if (token.type == tAssignment) {
+    dec->type = D_VARIABLE_DECL;
+    dec->init = ParseExp(arena, list, 0);
+    ExpectTokenType(DequeueToken(list), tSemicolin);
+    return dec;
+  }
+  if (variable_only) {
+    fprintf(stderr, "Expected variable initialization\n");
+    exit(1);
+  }
+  dec->type = D_FUNCTION_DECL;
+  UndoDequeue(list);
+  dec->fun = ParseFunDecl(arena, list);
+  // TODO: this is unnecessarily duplicated.
+  dec->fun->name = dec->identifier;
   return dec;
 }
 
@@ -526,7 +582,7 @@ BlockItem* ParseBlockItem(Arena* arena, TokenList* list) {
   BlockItem* item = arena_alloc(arena, sizeof(BlockItem));
   if (list->tokens[0].type == tInt) {
     item->type = B_DECLARATION;
-    item->declaration = ParseDeclaration(arena, list);
+    item->declaration = ParseDeclaration(arena, list, false);
     return item;
   }
   item->type = B_STATEMENT;
@@ -535,12 +591,12 @@ BlockItem* ParseBlockItem(Arena* arena, TokenList* list) {
 }
 
 Block* ParseBlock(Arena* arena, TokenList* list) {
-   Block* block = arena_alloc(arena, sizeof(Block));
+  Block* block = arena_alloc(arena, sizeof(Block));
   block->list = arena_alloc(arena, sizeof(BlockItemList));
   block->list->items = arena_alloc(arena, sizeof(BlockItem) * 10);
   // TODO: update to use a more proper allocation strategy...
-  // arenas seeming a not great strategy... perhaps I can make it work though. could
-  // even be lazy and just malloc and skip free.
+  // arenas seeming a not great strategy... perhaps I can make it work though.
+  // could even be lazy and just malloc and skip free.
   while (list->tokens[0].type != tCloseBrace) {
     block->list->items[block->list->length++] = ParseBlockItem(arena, list);
   }
@@ -549,25 +605,28 @@ Block* ParseBlock(Arena* arena, TokenList* list) {
 }
 
 // Expect <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
-Function* ParseFunction(Arena* arena, TokenList* list) {
-  Function* f = arena_alloc(arena, sizeof(Function));
+Declaration* ParseFunction(Arena* arena, TokenList* list) {
+  Declaration* dec = arena_alloc(arena, sizeof(Declaration));
   Token token = DequeueToken(list);
   ExpectTokenType(token, tInt);
   token = DequeueToken(list);
   ExpectTokenType(token, tIdentifier);
-  f->name = arena_alloc(arena, strlen(token.value) + 1);
-  strcpy(f->name, token.value);
-  ExpectTokenType(DequeueToken(list), tOpenParen);
-  ExpectTokenType(DequeueToken(list), tVoid);
-  ExpectTokenType(DequeueToken(list), tCloseParen);
-  ExpectTokenType(DequeueToken(list), tOpenBrace);
-  f->body = ParseBlock(arena, list);
-  return f;
+  dec->identifier = arena_alloc(arena, strlen(token.value) + 1);
+  strcpy(dec->identifier, token.value);
+  dec->fun = ParseFunDecl(arena, list);
+  // TODO: unnecessary duping.
+  dec->fun->name = dec->identifier;
+  return dec;
 }
 
 Program* ParseTokens(Arena* arena, TokenList list) {
   Program* program = arena_alloc(arena, sizeof(program));
-  program->function = ParseFunction(arena, &list);
+  int i;
+  program->function_declarations = arena_alloc(arena, sizeof(DeclList));
+  for (i = 0; list.tokens[0].type != tEof; ++i) {
+    LIST_APPEND(arena, program->function_declarations,
+                ParseFunction(arena, &list));
+  }
   ExpectTokenType(DequeueToken(&list), tEof);
   return program;
 }

@@ -1,12 +1,16 @@
+// clang-format off
 /*
  * Parses a list of tokens using recursive descent.
  *
  * Initially scoped down to a small grammar, which is as follows
- * <program> ::= <function>
+ * <program> ::= { <function_declaration> }
+ * <declaration> ::= <variable_declaration> | <function_declaration>
+ * <function_declaration> ::= "int" <identifier> "(" <param_list> ")" ( <block> | ";" )
  * <function> ::= "int" <identifier> "(" "void" ")" "{" { <block_item> } "}"
+ * <param_list> ::= "void" | "int" "," <identifier> { "," "int" <identifier> }
  * <block_item> ::= <statement> | <declaration>
  * <block> ::= "{" { <block_item> } "}"
- * <declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
+ * <variable_declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
  * <for_init> ::= <declaration> | [ <exp> ] ";"
  * <statement> ::= "return" <exp> ";"
  *      | <exp> ";"
@@ -23,6 +27,8 @@
  *      | ";"
  * <exp> ::= <factor> | <exp> <binop> <exp> | <exp> "?" <exp> ":" <exp>
  * <factor> ::= <int> | <identifier> | <unop> <factor> | "(" <exp> ")"
+ *              | <identifier> "(" <argument_list> ")"
+ * <argument_list> ::= <exp> { "," <exp> }
  * <unop> ::= "-" | "~" | "!" | "++" | "--"
  * <postfix> ::= "++" | "--"
  * <binop> ::= "-" | "-" | "*" | "/" | "%" | "&&" | "||"
@@ -32,11 +38,13 @@
  * <int> ::= ? constant ?
  *
  * With the Abstract Syntax Tree Defined as
- * program = Program(function_definition()
- * function_definition = Function(identifier name, block body)
+ * program = Program(function_declaration*)
  * block_item = S(statement) | D(declaration)
+ * declaration = FunDeclaration(function_declaration) | VarDecl(variable_declaration)
+ * variable_declaration = (identifier name, exp? init)
+ * function_definition = (identifier name, identifier* params, block? body)
  * block = Block(block_item*)
- * for_init = InitDecl(declaration) | InitExp(exp?)
+ * for_init = InitDecl(variable_declaration) | InitExp(exp?)
  * statement = Return(exp)
  *    | Expression(exp)
  *    | If(exp condition, statement then, statement? else)
@@ -59,6 +67,7 @@
  *    | Binary(binary_operator, exp, exp)
  *    | Assignment(exp, exp)
  *    | Conditional(exp condition, exp, exp)
+ *    | FunctionCall(identifier, exp* args)
  * unary_operator = Complement | Negate | Logical Not | PreIncrement | PreDecrement
  * postfix_operator = PostIncrement | PostDecrement
  * binary_operator = Subtract | Add | Multiply | Divide | Remainder | Logical And
@@ -66,9 +75,13 @@
  *    Equals | Lesser Equals | Or | And | XOr | Left Shift | Right Shift
  *
  */
+// clang-format on
+
 #ifndef BCC_SRC_PARSER_H
 #define BCC_SRC_PARSER_H
+
 #include <stdbool.h>
+
 #include "arena.h"
 #include "lexer.h"
 
@@ -91,6 +104,8 @@ typedef struct Declaration Declaration;
 typedef struct Assignment Assignment;
 typedef struct BlockItem BlockItem;
 typedef struct PostFix PostFix;
+typedef struct Function Function;
+typedef struct FunCall FunCall;
 
 typedef enum {
   eConst,
@@ -99,13 +114,11 @@ typedef enum {
   eVar,
   ePostFix,
   eAssignment,
-  eConditional
+  eConditional,
+  eFunCall
 } ExpType;
 
-typedef enum {
-  B_STATEMENT,
-  B_DECLARATION
-} BlockItemType;
+typedef enum { B_STATEMENT, B_DECLARATION } BlockItemType;
 
 typedef enum {
   COMPLEMENT,
@@ -115,10 +128,7 @@ typedef enum {
   PRE_DECREMENT
 } UnaryOp;
 
-typedef enum {
-  POST_INCREMENT,
-  POST_DECREMENT
-} PostFixOp;
+typedef enum { POST_INCREMENT, POST_DECREMENT } PostFixOp;
 
 typedef enum {
   ADD,
@@ -141,10 +151,7 @@ typedef enum {
   LESS_OR_EQUAL,
 } BinaryOp;
 
-typedef enum {
-  I_JMP_ELSE,
-  I_JMP_END
-} IfJumpType;
+typedef enum { I_JMP_ELSE, I_JMP_END } IfJumpType;
 
 typedef enum {
   S_RETURN,
@@ -164,6 +171,18 @@ typedef enum {
   S_DEFAULT
   // TODO: labeled statements generalized.
 } StatementType;
+
+typedef enum { D_VARIABLE_DECL, D_FUNCTION_DECL } DeclarationType;
+
+DECL_LIST(DeclList, Declaration*);
+DECL_LIST(ParamList, char*);
+DECL_LIST(ArgList, Exp*);
+
+
+struct FunCall {
+  char* name;
+  ArgList* args;
+};
 
 typedef struct {
   UnaryOp op_type;
@@ -217,6 +236,7 @@ struct Exp {
     BinaryExp binary_exp;
     PostFix post_fix;
     ConditionalExp conditional_exp;
+    FunCall fun_call;
   };
 };
 
@@ -246,7 +266,8 @@ struct SwitchStatement {
   Statement* body;
   char* identifier;
   CaseList* cases;
-  // TODO: we need to track cases, for building eventual jump table or conditionals.
+  // TODO: we need to track cases, for building eventual jump table or
+  // conditionals.
 };
 
 struct CaseStatement {
@@ -309,8 +330,12 @@ struct Statement {
 };
 
 struct Declaration {
+  DeclarationType type;
   char* identifier;
-  Exp* init;
+  union {
+    Exp* init;
+    Function* fun;
+  };
 };
 
 typedef struct {
@@ -318,10 +343,11 @@ typedef struct {
   int length;
 } BlockItemList;
 
-typedef struct {
+struct Function {
   char* name;
+  ParamList* params;
   Block* body;
-} Function;
+};
 
 struct BlockItem {
   BlockItemType type;
@@ -336,9 +362,9 @@ struct Block {
 };
 
 typedef struct {
-  Function* function;
+  DeclList* function_declarations;
 } Program;
 
 bool IsUnaryAssignment(UnaryOp op);
 Program* ParseTokens(Arena* arena, TokenList list);
-#endif // BCC_SRC_PARSER_H
+#endif  // BCC_SRC_PARSER_H

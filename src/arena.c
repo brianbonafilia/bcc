@@ -4,7 +4,7 @@
 
 Arena allocate_arena(int size_in_bytes) {
   Arena arena = {
-      .next_ptr= malloc(size_in_bytes),
+      .next_ptr= calloc(size_in_bytes, 1),
       .used = 0,
       .size = size_in_bytes
   };
@@ -21,7 +21,7 @@ void* arena_alloc(Arena* arena, int size_in_bytes) {
   uintptr_t ret = ((uintptr_t)arena->next_ptr + 15) & ~(uintptr_t)15;
   arena->next_ptr = (char*) ret + size_in_bytes;
   arena->used = (char*) arena->next_ptr - (char*) arena->to_free_ptr;
-  if (arena->used + size_in_bytes > arena->size) {
+  if (arena->used > arena->size) {
     fprintf(stderr, "out of memory in arena\n");
     exit(2);
   }

@@ -344,4 +344,9 @@ Token DequeueToken(TokenList *token_list) {
   return *token_list->tokens++;
 }
 
+void UndoDequeue(TokenList * list) {
+  list->length++;
+  list->tokens--;
+}
+
 const char *TokenTypeStr(TokenType type) { return TypeStr[type]; }

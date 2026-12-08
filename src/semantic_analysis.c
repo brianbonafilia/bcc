@@ -400,21 +400,23 @@ void ResolveBlock(VariableMap* map, Block* block) {
   }
 }
 
-void ResolveVariables(Function* f) {
+void ResolveDeclarations(Function* f) {
   VariableMap* map = MakeVariableMap();
   ResolveBlock(map, f->body);
   FreeMap(map);
 }
 
 void AnalyzeSemantics(Program* program) {
-  ResolveVariables(program->function);
-  ValidateGotoLabels(program->function);
+  for (int i = 0; i < program->function_declarations->length; ++i) {
+    ResolveDeclarations(program->function_declarations->items[i]->fun);
+    ValidateGotoLabels(program->function_declarations->items[i]->fun);
+  }
 }
 
 int loop_count = 0;
 
 char* NewSwitchLabel() {
-  char* label = (char*) malloc(10);
+  char* label = (char*)malloc(10);
   snprintf(label, 10, "switch.%d", loop_count++);
   return label;
 }
@@ -597,6 +599,9 @@ void GatherSwitchCases(Block* block, SwitchStatement* curr) {
 }
 
 void AddLoopLabeling(Program* program) {
-  LabelBlock(program->function->body, NULL, NULL);
-  GatherSwitchCases(program->function->body, NULL);
+  for (int i = 0; program->function_declarations->length; ++i) {
+    LabelBlock(program->function_declarations->items[i]->fun->body, NULL, NULL);
+    GatherSwitchCases(program->function_declarations->items[i]->fun->body,
+                      NULL);
+  }
 }

@@ -199,6 +199,9 @@ void PrintDeclaration(Declaration* declaration, int padding) {
 void PrintFunction(Function* function, int padding) {
   printf("%*sname = \"%s\"\n", padding, "", function->name);
   printf("%*sbody = {\n", padding, "");
+  if (function->body == NULL) {
+    return;
+  }
   for (int i = 0; i < function->body->list->length; ++i) {
     switch (function->body->list->items[i]->type) {
       case B_STATEMENT:
@@ -213,9 +216,11 @@ void PrintFunction(Function* function, int padding) {
 
 void PrettyPrintAST(Program* program) {
   printf("Program(\n");
-  printf("  Function(\n");
-  PrintFunction(program->function, 4);
-  printf("  )\n)\n");
+  for (int i = 0; i < program->function_declarations->length; ++i) {
+    printf("  Function(\n");
+    PrintFunction(program->function_declarations->items[i]->fun, 4);
+    printf("  )\n)\n");
+  }
 }
 
 void PrintTackyVal(TackyVal val) {
