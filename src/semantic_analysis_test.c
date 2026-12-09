@@ -10,15 +10,16 @@
 #include "test.h"
 
 void test_get_missing_key() {
-  VariableMap* map = MakeVariableMap();
-  ASSERT_TRUE(VariableMapGet(map, "toot") == NULL);
+  IdentifierMap* map = MakeIdentifierMap();
+  ASSERT_TRUE(IdentifierMapGet(map, "toot") == NULL);
   FreeMap(map);
 }
 
 void test_put_and_get() {
-  VariableMap* map = MakeVariableMap();
-  VariableMapPut(map, "test", "val");
-  VariableKeyVal* got = VariableMapGet(map, "test");
+  IdentifierMap* map = MakeIdentifierMap();
+  IdentifierMapPut(map, "test", "val", /*from_block=*/true,
+                   /*has_ext_linkage=*/true);
+  IdentifierKeyVal* got = IdentifierMapGet(map, "test");
   ASSERT_TRUE(got != NULL);
   ASSERT_STR_EQ(got->val, "val");
   FreeMap(map);

@@ -15,35 +15,37 @@ int variable_count = 0;
 int label_count = 0;
 int case_count = 0;
 
-void ResolveBlock(VariableMap* map, Block* block);
-void AddBlockGotoLabels(VariableMap* map, Block* block);
-void CheckBlockGotoLabels(VariableMap* map, Block* block);
+void ResolveBlock(IdentifierMap* map, Block* block);
+void AddBlockGotoLabels(IdentifierMap* map, Block* block);
+void CheckBlockGotoLabels(IdentifierMap* map, Block* block);
 void LabelBlock(Block* block, char* continue_label, char* break_label);
 void GatherSwitchCases(Block* block, SwitchStatement* curr);
 
 // Lazy copying of variable map, probably ideal when smaller number
 // of variables. A direct memcpy seems like it could be ideal
 // at some size. Worth thinking about later.
-VariableMap* CopyVariableMap(VariableMap* m) {
-  VariableMap* copy = (VariableMap*)calloc(1, sizeof(VariableMap));
-  copy->variablesMap =
-      (VariableKeyVal*)calloc(m->capacity, sizeof(VariableKeyVal));
+IdentifierMap* CopyIdentifierMap(IdentifierMap* m) {
+  IdentifierMap* copy = (IdentifierMap*)calloc(1, sizeof(IdentifierMap));
+  copy->identifier_map =
+      (IdentifierKeyVal*)calloc(m->capacity, sizeof(IdentifierKeyVal));
   copy->load_factor = 0.75;
   copy->capacity = m->capacity;
   for (int i = 0; i < m->capacity; ++i) {
-    if (m->variablesMap[i].key != NULL) {
-      copy->variablesMap[i] = (VariableKeyVal){.key = m->variablesMap[i].key,
-                                               .val = m->variablesMap[i].val,
-                                               .from_current_block = false};
+    if (m->identifier_map[i].key != NULL) {
+      copy->identifier_map[i] = (IdentifierKeyVal){
+          .key = m->identifier_map[i].key,
+          .val = m->identifier_map[i].val,
+          .from_current_block = false,
+          .has_external_linkage = m->identifier_map[i].has_external_linkage};
     }
   }
   return copy;
 }
 
-VariableMap* MakeVariableMap() {
-  VariableMap* m = (VariableMap*)calloc(1, sizeof(VariableMap));
-  m->variablesMap =
-      (VariableKeyVal*)calloc(default_capacity, sizeof(VariableKeyVal));
+IdentifierMap* MakeIdentifierMap() {
+  IdentifierMap* m = (IdentifierMap*)calloc(1, sizeof(IdentifierMap));
+  m->identifier_map =
+      (IdentifierKeyVal*)calloc(default_capacity, sizeof(IdentifierKeyVal));
   m->load_factor = 0.75;
   m->capacity = default_capacity;
   return m;
@@ -59,14 +61,14 @@ uint32_t Hash(const char* key) {
   return hash;
 }
 
-VariableKeyVal* VariableMapGet(VariableMap* m, char* key) {
+IdentifierKeyVal* IdentifierMapGet(IdentifierMap* m, char* key) {
   uint32_t h = Hash(key);
   // Utilize power of two sizing, so we can use capacity as a size mask instead
   // of having to do a modulo.
   uint32_t i = h & (m->capacity - 1);
-  while (m->variablesMap[i].key != NULL) {
-    if (strcmp(m->variablesMap[i].key, key) == 0) {
-      return &m->variablesMap[i];
+  while (m->identifier_map[i].key != NULL) {
+    if (strcmp(m->identifier_map[i].key, key) == 0) {
+      return &m->identifier_map[i];
     }
     i = (i + 1) & (m->capacity - 1);
   }
@@ -74,43 +76,47 @@ VariableKeyVal* VariableMapGet(VariableMap* m, char* key) {
   return NULL;
 }
 
-void VariableMapResize(VariableMap* m) {
+void IdentifierMapResize(IdentifierMap* m) {
   m->capacity <<= 1;
   // Temporarily reset size... this allows us to reuse the MapPut function which
   // will recount.
   m->size = 0;
-  VariableKeyVal* temp_list = m->variablesMap;
-  m->variablesMap = calloc(m->capacity, sizeof(VariableKeyVal));
+  IdentifierKeyVal* temp_list = m->identifier_map;
+  m->identifier_map = calloc(m->capacity, sizeof(IdentifierKeyVal));
   for (int i = 0; i < m->capacity >> 1; ++i) {
-    VariableMapPut(m, temp_list[i].key, temp_list[i].val);
+    IdentifierMapPut(m, temp_list[i].key, temp_list[i].val,
+                     temp_list[i].from_current_block,
+                     temp_list[i].has_external_linkage);
   }
   free(temp_list);
   return;
 }
 
-void VariableMapPut(VariableMap* m, char* key, char* val) {
+void IdentifierMapPut(IdentifierMap* m, char* key, char* val, bool from_block,
+                      bool has_ext_linkage) {
   if (m->size / (double)m->capacity > m->load_factor) {
-    VariableMapResize(m);
+    IdentifierMapResize(m);
   }
   uint32_t h = Hash(key);
   // Utilize power of two sizing, so we can use capacity as a size mask instead
   // of having to do a modulo.
   uint32_t i = h & (m->capacity - 1);
-  while (m->variablesMap[i].key != NULL) {
-    if (strcmp(m->variablesMap[i].key, key) == 0) {
-      m->variablesMap[i].val = val;
+  while (m->identifier_map[i].key != NULL) {
+    if (strcmp(m->identifier_map[i].key, key) == 0) {
+      m->identifier_map[i].val = val;
       return;
     }
     i = (i + 1) & (m->capacity - 1);
   }
-  m->variablesMap[i].key = key;
-  m->variablesMap[i].val = val;
-  m->variablesMap[i].from_current_block = true;
+  m->identifier_map[i].key = key;
+  m->identifier_map[i].val = val;
+  m->identifier_map[i].from_current_block = from_block;
+  m->identifier_map[i].has_external_linkage = has_ext_linkage;
   m->size++;
 }
 
-void FreeMap(VariableMap* m) {
-  free(m->variablesMap);
+void FreeMap(IdentifierMap* m) {
+  free(m->identifier_map);
   free(m);
 }
 
@@ -129,13 +135,14 @@ char* AssignCaseLabel(char* dst) {
   return dst;
 }
 
-void ResolveDeclaration(VariableMap* m, Declaration* dec) {
-  VariableKeyVal* v = VariableMapGet(m, dec->identifier);
+void ResolveVariableDeclaration(IdentifierMap* m, Declaration* dec) {
+  IdentifierKeyVal* v = IdentifierMapGet(m, dec->identifier);
   if (v == NULL || !v->from_current_block) {
     // TODO: something better here.
-    v = malloc(sizeof(VariableKeyVal));
+    v = malloc(sizeof(IdentifierKeyVal));
     v->val = malloc(sizeof(char) * 50);
-    VariableMapPut(m, dec->identifier, AssignName(v->val, dec->identifier));
+    IdentifierMapPut(m, dec->identifier, AssignName(v->val, dec->identifier),
+                     /*from_block=*/true, /*has_ext_linkage=*/false);
   } else {
     fprintf(stderr, "Redefining variable: %s", dec->identifier);
     exit(2);
@@ -146,21 +153,72 @@ void ResolveDeclaration(VariableMap* m, Declaration* dec) {
   dec->identifier = v->val;
 }
 
-void ResolveMaybeExp(VariableMap* m, Exp* e) {
+char* ResolveParam(IdentifierMap* m, char* param) {
+  IdentifierKeyVal* v = IdentifierMapGet(m, param);
+  if (v == NULL || !v->from_current_block) {
+    char* val = malloc(sizeof(char) * 50);
+    IdentifierMapPut(m, param, AssignName(val, param),
+                     /*from_block=*/true, /*has_ext_linkage=*/false);
+    return val;
+  }
+  fprintf(stderr, "Redefining variable: %s", param);
+  exit(2);
+}
+
+void ResolveFunctionDeclaration(IdentifierMap* m, Declaration* dec) {
+  IdentifierKeyVal* v = IdentifierMapGet(m, dec->fun->name);
+  if (v != NULL && v->from_current_block && !v->has_external_linkage) {
+    fprintf(stderr, "Duplicate declaration\n");
+    exit(1);
+  }
+
+  IdentifierMapPut(m, dec->fun->name, dec->fun->name, /*from_block=*/true,
+                   /*has_ext_linkage*/ true);
+
+  IdentifierMap* inner_map = CopyIdentifierMap(m);
+  for (int i = 0; i < dec->fun->params->length; ++i) {
+    dec->fun->params->items[i] =
+        ResolveParam(inner_map, dec->fun->params->items[i]);
+  }
+  if (dec->fun->body != NULL) {
+    ResolveBlock(inner_map, dec->fun->body);
+  }
+  FreeMap(inner_map);
+}
+
+void ResolveDeclaration(IdentifierMap* m, Declaration* dec) {
+  switch (dec->type) {
+    case D_VARIABLE_DECL:
+      ResolveVariableDeclaration(m, dec);
+      return;
+    case D_FUNCTION_DECL:
+      if (dec->fun->body != NULL) {
+        fprintf(stderr, "local function declarations should not be defined\n");
+        exit(1);
+      }
+      ResolveFunctionDeclaration(m, dec);
+      return;
+    default:
+      fprintf(stderr, "Unknown declaration type\n");
+      exit(1);
+  }
+}
+
+void ResolveMaybeExp(IdentifierMap* m, Exp* e) {
   if (e == NULL) {
     return;
   }
   ResolveExp(m, e);
 }
 
-void ResolveForInit(VariableMap* m, ForInit* init) {
+void ResolveForInit(IdentifierMap* m, ForInit* init) {
   if (init->type == FI_DECLARATION) {
     return ResolveDeclaration(m, init->dec);
   }
   return ResolveMaybeExp(m, init->exp);
 }
 
-void ResolveStatement(VariableMap* m, Statement* statement) {
+void ResolveStatement(IdentifierMap* m, Statement* statement) {
   switch (statement->type) {
     case S_WHILE:
     case S_DO_WHILE: {
@@ -169,7 +227,7 @@ void ResolveStatement(VariableMap* m, Statement* statement) {
       return;
     }
     case S_FOR: {
-      VariableMap* copy = CopyVariableMap(m);
+      IdentifierMap* copy = CopyIdentifierMap(m);
       ResolveForInit(copy, statement->s_for->for_init);
       ResolveMaybeExp(copy, statement->s_for->cond);
       ResolveMaybeExp(copy, statement->s_for->post);
@@ -178,7 +236,7 @@ void ResolveStatement(VariableMap* m, Statement* statement) {
       return;
     }
     case S_BLOCK: {
-      VariableMap* copy = CopyVariableMap(m);
+      IdentifierMap* copy = CopyIdentifierMap(m);
       ResolveBlock(copy, statement->block);
       FreeMap(copy);
       return;
@@ -217,7 +275,7 @@ void ResolveStatement(VariableMap* m, Statement* statement) {
   }
 }
 
-void ResolveExp(VariableMap* m, Exp* exp) {
+void ResolveExp(IdentifierMap* m, Exp* exp) {
   switch (exp->type) {
     case eAssignment:
       if (exp->assignment.left->type != eVar) {
@@ -227,8 +285,20 @@ void ResolveExp(VariableMap* m, Exp* exp) {
       ResolveExp(m, exp->assignment.left);
       ResolveExp(m, exp->assignment.right);
       return;
+    case eFunCall: {
+      IdentifierKeyVal* v = IdentifierMapGet(m, exp->fun_call.name);
+      if (v == NULL) {
+        fprintf(stderr, "Undeclared function: %s", exp->fun_call.name);
+        exit(1);
+      }
+      exp->fun_call.name = v->val;
+      for (int i = 0; i < exp->fun_call.args->length; ++i) {
+        ResolveExp(m, exp->fun_call.args->items[i]);
+      }
+      return;
+    }
     case eVar: {
-      VariableKeyVal* v = VariableMapGet(m, exp->identifier);
+      IdentifierKeyVal* v = IdentifierMapGet(m, exp->identifier);
       if (v == NULL) {
         fprintf(stderr, "Undeclared variable! %s\n", exp->identifier);
         exit(2);
@@ -271,7 +341,7 @@ void ResolveExp(VariableMap* m, Exp* exp) {
   }
 }
 
-void AddStatementGotoLabels(VariableMap* m, Statement* s) {
+void AddStatementGotoLabels(IdentifierMap* m, Statement* s) {
   switch (s->type) {
     case S_FOR:
       AddStatementGotoLabels(m, s->s_for->body);
@@ -288,7 +358,7 @@ void AddStatementGotoLabels(VariableMap* m, Statement* s) {
       break;
     }
     case S_GOTO_LABEL: {
-      VariableKeyVal* got = VariableMapGet(m, s->goto_label->identifier);
+      IdentifierKeyVal* got = IdentifierMapGet(m, s->goto_label->identifier);
       if (got != NULL) {
         fprintf(stderr, "repeated goto label in the same function: %s\n",
                 s->goto_label->identifier);
@@ -297,8 +367,9 @@ void AddStatementGotoLabels(VariableMap* m, Statement* s) {
       char* v = malloc(sizeof(char) * 50);
       // To prevent name collisions with functions we will fiddle with the label
       // name. This is because function and labels can have the same name.
-      VariableMapPut(m, s->goto_label->identifier,
-                     AssignGotoLabel(v, s->goto_label->identifier));
+      IdentifierMapPut(m, s->goto_label->identifier,
+                       AssignGotoLabel(v, s->goto_label->identifier),
+                       /* unused values*/ true, true);
       s->goto_label->identifier = v;
       AddStatementGotoLabels(m, s->goto_label->statement);
       break;
@@ -318,7 +389,7 @@ void AddStatementGotoLabels(VariableMap* m, Statement* s) {
   }
 }
 
-void CheckStatementGotoLabels(VariableMap* m, Statement* s) {
+void CheckStatementGotoLabels(IdentifierMap* m, Statement* s) {
   switch (s->type) {
     case S_FOR:
       CheckStatementGotoLabels(m, s->s_for->body);
@@ -340,7 +411,7 @@ void CheckStatementGotoLabels(VariableMap* m, Statement* s) {
       CheckStatementGotoLabels(m, s->goto_label->statement);
       break;
     case S_GOTO: {
-      VariableKeyVal* got = VariableMapGet(m, s->label_identifier);
+      IdentifierKeyVal* got = IdentifierMapGet(m, s->label_identifier);
       if (got == NULL) {
         fprintf(stderr, "unknown jump label: %s\n", s->label_identifier);
         exit(1);
@@ -360,7 +431,7 @@ void CheckStatementGotoLabels(VariableMap* m, Statement* s) {
   }
 }
 
-void AddBlockGotoLabels(VariableMap* map, Block* block) {
+void AddBlockGotoLabels(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
     if (item->type == B_STATEMENT) {
@@ -369,7 +440,7 @@ void AddBlockGotoLabels(VariableMap* map, Block* block) {
   }
 }
 
-void CheckBlockGotoLabels(VariableMap* map, Block* block) {
+void CheckBlockGotoLabels(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
     if (item->type == B_STATEMENT) {
@@ -379,14 +450,17 @@ void CheckBlockGotoLabels(VariableMap* map, Block* block) {
 }
 
 void ValidateGotoLabels(Function* f) {
-  VariableMap* map = MakeVariableMap();
+  IdentifierMap* map = MakeIdentifierMap();
   // check for duplicate labels
+  if (f->body == NULL) {
+    return;
+  }
   AddBlockGotoLabels(map, f->body);
   // validate that goto jumps are to existing labels.
   CheckBlockGotoLabels(map, f->body);
 }
 
-void ResolveBlock(VariableMap* map, Block* block) {
+void ResolveBlock(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
     switch (item->type) {
@@ -400,15 +474,14 @@ void ResolveBlock(VariableMap* map, Block* block) {
   }
 }
 
-void ResolveDeclarations(Function* f) {
-  VariableMap* map = MakeVariableMap();
-  ResolveBlock(map, f->body);
-  FreeMap(map);
+void ResolveIdentifiers(Declaration* d, IdentifierMap* m) {
+  ResolveFunctionDeclaration(m, d);
 }
 
 void AnalyzeSemantics(Program* program) {
+  IdentifierMap* map = MakeIdentifierMap();
   for (int i = 0; i < program->function_declarations->length; ++i) {
-    ResolveDeclarations(program->function_declarations->items[i]->fun);
+    ResolveIdentifiers(program->function_declarations->items[i], map);
     ValidateGotoLabels(program->function_declarations->items[i]->fun);
   }
 }
@@ -599,9 +672,12 @@ void GatherSwitchCases(Block* block, SwitchStatement* curr) {
 }
 
 void AddLoopLabeling(Program* program) {
-  for (int i = 0; program->function_declarations->length; ++i) {
-    LabelBlock(program->function_declarations->items[i]->fun->body, NULL, NULL);
-    GatherSwitchCases(program->function_declarations->items[i]->fun->body,
-                      NULL);
+  for (int i = 0; i < program->function_declarations->length; ++i) {
+    if (program->function_declarations->items[i]->fun->body != NULL) {
+      LabelBlock(program->function_declarations->items[i]->fun->body, NULL,
+                 NULL);
+      GatherSwitchCases(program->function_declarations->items[i]->fun->body,
+                        NULL);
+    }
   }
 }

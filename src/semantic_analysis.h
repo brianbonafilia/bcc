@@ -10,31 +10,31 @@
 typedef struct {
   char* key;
   char* val;
+  bool has_external_linkage;
   bool from_current_block;
-} VariableKeyVal;
+} IdentifierKeyVal;
 
 typedef struct {
   // array of keyVals, subject to address change.
-  VariableKeyVal* variablesMap;
+  IdentifierKeyVal* identifier_map;
   int size;
   int capacity;
   double load_factor;
-} VariableMap;
+} IdentifierMap;
 
-VariableMap* MakeVariableMap();
-VariableMap* CopyVariableMap(VariableMap* m);
+IdentifierMap* MakeIdentifierMap();
+IdentifierMap* CopyIdentifierMap(IdentifierMap* m);
 
 // Gets a variable from the hash map, if no variable found, returns NULL.
-VariableKeyVal* VariableMapGet(VariableMap* m, char* key);
-void VariableMapPut(VariableMap* m, char* key, char* val);
-void FreeMap(VariableMap* m);
+IdentifierKeyVal* IdentifierMapGet(IdentifierMap* m, char* key);
+void IdentifierMapPut(IdentifierMap* m, char* key, char* val, bool from_block,
+                      bool has_ext_linkage);
+void FreeMap(IdentifierMap* m);
 
 void AnalyzeSemantics(Program* program);
 void AddLoopLabeling(Program* program);
-void ResolveDeclaration(VariableMap* m, Declaration* dec);
-void ResolveStatement(VariableMap* m, Statement* statement);
-void ResolveExp(VariableMap* m, Exp* exp);
+void ResolveDeclaration(IdentifierMap* m, Declaration* dec);
+void ResolveStatement(IdentifierMap* m, Statement* statement);
+void ResolveExp(IdentifierMap* m, Exp* exp);
 
-
-
-#endif //BCC_SRC_SEMANTIC_ANALYSIS_H_
+#endif  // BCC_SRC_SEMANTIC_ANALYSIS_H_

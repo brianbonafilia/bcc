@@ -518,7 +518,7 @@ Function* ParseFunDecl(Arena* a, TokenList* list) {
   Function* f = (Function*)arena_alloc(a, sizeof(Function));
   ExpectTokenType(DequeueToken(list), tOpenParen);
   if (list->tokens[0].type == tVoid) {
-    f->params = NULL;
+    f->params = arena_alloc(a, sizeof(ParamList));
     DequeueToken(list);
   } else {
     int params = 0;
@@ -529,6 +529,7 @@ Function* ParseFunDecl(Arena* a, TokenList* list) {
       Token t = DequeueToken(list);
       ExpectTokenType(t, tIdentifier);
       char* param = arena_alloc(a, strlen(t.value) + 1);
+      strcpy(param, t.value);
       LIST_APPEND(a, f->params, param);
       if (list->tokens[0].type != tComma) {
         has_more_params = false;
@@ -607,6 +608,7 @@ Block* ParseBlock(Arena* arena, TokenList* list) {
 // Expect <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
 Declaration* ParseFunction(Arena* arena, TokenList* list) {
   Declaration* dec = arena_alloc(arena, sizeof(Declaration));
+  dec->type = D_FUNCTION_DECL;
   Token token = DequeueToken(list);
   ExpectTokenType(token, tInt);
   token = DequeueToken(list);
