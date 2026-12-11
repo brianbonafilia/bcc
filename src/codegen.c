@@ -366,9 +366,9 @@ void ToArmFunctionFromTacky(Arena* arena, TackyProgram* tacky_program,
                             ArmProgram* arm_program) {
   arm_program->function_def = arena_alloc(arena, sizeof(ArmFunction));
   arm_program->function_def->name = tacky_program->function_def->identifier;
-  for (int i = 0; i < tacky_program->function_def->instr_length; ++i) {
+  for (int i = 0; i < tacky_program->function_def->instructions->length; ++i) {
     AppendArmInstruction(arena, arm_program->function_def,
-                         tacky_program->function_def->instructions[i]);
+                         tacky_program->function_def->instructions->items[i]);
   }
 }
 

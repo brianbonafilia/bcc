@@ -21,13 +21,10 @@ void EmitBreakJump(Arena* a, char* label, TackyFunction* tf);
 // Assumes no allocations concurrently.
 void AppendInstruction(Arena* arena, TackyFunction* tf,
                        TackyInstruction instr) {
-  if (tf->instr_length == 0) {
-    tf->instructions = arena_alloc(arena, sizeof(TackyInstruction));
-  } else {
-    arena_alloc(arena, sizeof(TackyInstruction));
+  if (tf->instructions == NULL) {
+    tf->instructions = arena_alloc(arena, sizeof(TackyInstructionList));
   }
-  arena_alloc(arena, sizeof(TackyInstruction));
-  tf->instructions[tf->instr_length++] = instr;
+  LIST_APPEND(arena, tf->instructions, instr);
 }
 
 TackyUnaryOp ConvertOp(UnaryOp op) {
@@ -378,6 +375,24 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       sprintf(dst.identifier, "%s", exp->identifier);
       return dst;
     }
+    case eFunCall: {
+      TackyInstruction t_instr = {
+          .type = TACKY_FUN_CALL,
+      };
+      t_instr.fun.args = arena_alloc(arena, sizeof(TackyValList*));
+      for (int i = 0; i < exp->fun_call.args->length; ++i) {
+        LIST_APPEND(arena, t_instr.fun.args,
+                    EmitTacky(arena, exp->fun_call.args->items[i], tf));
+      }
+      TackyVal dst = {.type = TACKY_VAR};
+      sprintf(dst.identifier, "tmp.%d", tmp_count++);
+      t_instr.fun.dst = dst;
+      t_instr.fun.identifier =
+          arena_alloc(arena, strlen(exp->fun_call.name) + 1);
+      strcpy(t_instr.fun.identifier, exp->fun_call.name);
+      AppendInstruction(arena, tf, t_instr);
+      return dst;
+    }
   }
 }
 
@@ -659,7 +674,6 @@ bool EmitTackyBlock(Arena* arena, Block* block, TackyFunction* tf) {
 TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
   TackyFunction* tf = arena_alloc(arena, sizeof(TackyFunction));
   tf->identifier = func->name;
-  tf->instr_length = 0;
   // If a function doesn't end with a return statement, we will help out by
   // simply returning 0.
   if (!EmitTackyBlock(arena, func->body, tf)) {
@@ -675,8 +689,10 @@ TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
 TackyProgram* EmitTackyProgram(Arena* arena, Program* program) {
   TackyProgram* pgrm = arena_alloc(arena, sizeof(TackyProgram));
   for (int i = 0; i < program->function_declarations->length; ++i) {
-    pgrm->function_def =
-        EmitTackyFunction(arena, program->function_declarations->items[i]->fun);
+    if (program->function_declarations->items[i]->fun->body != NULL) {
+      pgrm->function_def = EmitTackyFunction(
+          arena, program->function_declarations->items[i]->fun);
+    }
   }
   return pgrm;
 }

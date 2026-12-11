@@ -9,11 +9,17 @@
  * Generally this is two source operands and a destination
  * 
  * AST definition
- *  program = (function_definition)
- *  function_definition(identifier, instruction* body)
+ *  program = (function_definition*)
+ *  function_definition(identifier, identifier* params, instruction* body)
  *  instruction = Return(val)
  *    | Unary(unary_operator, val src, val dst)
  *    | Binary(binary_operator, val left, val right, val dst)
+ *    | Copy(val src, val dst)
+ *    | Jump(identifier target)
+ *    | JumpIfZero(val condition, identifier target)
+ *    | JumpIfNotZero(val condition, identifier target)
+ *    | Label(identifier)
+ *    | FunCall(identifier fun_name, val* args, val dst)
  *  val = Constant(int) | Var(identifier)
  *  unary_operator = Complement | Negate | NOT
  *  binary_operator = Add | Subtract | Multiply | Divide | Remainder
@@ -23,6 +29,8 @@
 
 #include "arena.h"
 #include "parser.h"
+
+typedef struct TackyInstruction TackyInstruction;
 
 typedef enum {
   TACKY_NULL,
@@ -92,6 +100,7 @@ typedef enum {
   TACKY_JMP_Z,
   TACKY_JMP_NZ,
   TACKY_LABEL,
+  TACKY_FUN_CALL,
 } TackyInstrType;
 
 typedef struct {
@@ -99,7 +108,22 @@ typedef struct {
   TackyVal dst;
 } TackyCopy;
 
+DECL_LIST(TackyValList, TackyVal);
+DECL_LIST(TackyInstructionList, TackyInstruction);
+
 typedef struct {
+  char* identifier;
+  TackyValList* args;
+  TackyVal dst;
+} TackyFunCall;
+
+typedef struct {
+  TackyInstructionList* instructions;
+  char* identifier;
+  ParamList* params;
+} TackyFunction;
+
+struct TackyInstruction {
   TackyInstrType type;
   union {
     TackyVal return_val;
@@ -108,14 +132,9 @@ typedef struct {
     JumpCond jump_cond;
     labelStr label;
     TackyCopy copy;
+    TackyFunCall fun;
   };
-} TackyInstruction;
-
-typedef struct {
-  TackyInstruction* instructions;
-  int instr_length;
-  char* identifier;
-} TackyFunction;
+};
 
 typedef struct {
   TackyFunction* function_def;

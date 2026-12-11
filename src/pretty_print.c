@@ -1,9 +1,10 @@
 #include "pretty_print.h"
 
 #include <stdio.h>
-#include "parser.h"
-#include "ir_gen.h"
+
 #include "codegen.h"
+#include "ir_gen.h"
+#include "parser.h"
 
 void PrintExpression(Exp* exp, int padding);
 
@@ -97,7 +98,7 @@ void PrintPostfix(PostFix post_fix, int padding) {
 
 void PrintAssignment(Assignment a, int padding) {
   char* type;
-  switch(a.type) {
+  switch (a.type) {
     case A_EQUALS:
       type = "Equals";
       break;
@@ -208,7 +209,8 @@ void PrintFunction(Function* function, int padding) {
         PrintStatement(function->body->list->items[i]->statement, padding + 2);
         break;
       case B_DECLARATION:
-        PrintDeclaration(function->body->list->items[i]->declaration, padding+2);
+        PrintDeclaration(function->body->list->items[i]->declaration,
+                         padding + 2);
     }
   }
   printf("%*s}\n", padding, "");
@@ -345,7 +347,7 @@ void PrintTackyInstruction(TackyInstruction* instr, int padding) {
       PrintTackyJmpCC(instr->jump_cond, padding);
       return;
     case TACKY_JMP_Z:
-       printf("%*sJMP_Z(", padding, "");
+      printf("%*sJMP_Z(", padding, "");
       PrintTackyJmpCC(instr->jump_cond, padding);
       return;
     case TACKY_COPY:
@@ -354,6 +356,15 @@ void PrintTackyInstruction(TackyInstruction* instr, int padding) {
       printf(" , ");
       PrintTackyVal(instr->copy.dst);
       printf(")\n");
+      return;
+    case TACKY_FUN_CALL:
+      printf("%*sFUN_CALL(%s", padding, "", instr->fun.identifier);
+      for (int i = 0; i < instr->fun.args->length; ++i) {
+        printf(", ");
+        PrintTackyVal(instr->fun.args->items[i]);
+      }
+      printf(", ");
+      PrintTackyVal(instr->fun.dst);
       return;
     default:
       fprintf(stderr, "Encountered unexpected tacky instr type");
@@ -365,8 +376,8 @@ void PrintTackyFunction(TackyFunction* tf, int padding) {
   printf("%*sidentifier =  \"%s\"\n", padding, "", tf->identifier);
   printf("%*sinstructions = [\n", padding, "");
   padding += 2;
-  for (int i = 0; i < tf->instr_length; ++i) {
-    PrintTackyInstruction(tf->instructions + i, padding);
+  for (int i = 0; i < tf->instructions->length; ++i) {
+    PrintTackyInstruction(tf->instructions->items + i, padding);
   }
   padding -= 2;
   printf("%*s]\n", padding, "");
@@ -471,8 +482,7 @@ void PrintArmUnary(ArmUnary unary, int padding) {
 }
 
 void PrintArmBinary(ArmBinary binary, int padding) {
-  printf("%*sBinary(%s, %s, %s, %s)\n", padding, "",
-         ToBinaryOpStr(binary.op),
+  printf("%*sBinary(%s, %s, %s, %s)\n", padding, "", ToBinaryOpStr(binary.op),
          GetRegisterStr(binary.left), GetRegisterStr(binary.right),
          GetRegisterStr(binary.dst));
 }
@@ -529,7 +539,8 @@ void PrintArmInstruction(Instruction* instr, int padding) {
       printf("%*sDeallocStack(%d)\n", padding, "", instr->alloc_stack.size);
       return;
     case SET_CC:
-      printf("%*sCSET(%s, %s)\n", padding, "", GetCcStr(instr->set_cc.cc), GetRegisterStr(instr->set_cc.reg));
+      printf("%*sCSET(%s, %s)\n", padding, "", GetCcStr(instr->set_cc.cc),
+             GetRegisterStr(instr->set_cc.reg));
       return;
     case LABEL:
       printf("%*sLabel(%s)\n", padding, "", instr->label.identifier);
@@ -554,4 +565,3 @@ void PrettyPrintAssemblyAST(ArmProgram* arm_program) {
   PrintArmFunc(arm_program->function_def, 4);
   printf("  )\n)\n");
 }
-
