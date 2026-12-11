@@ -87,6 +87,7 @@ void InternalCompile(char* file_name, Mode mode) {
   // Phases 3: Semantic Analysis
   AnalyzeSemantics(program);
   AddLoopLabeling(program);
+  SymbolTable* symbol_table = TypeCheckProgram(program);
   if (mode == VALIDATE) {
     exit(0);
   }
@@ -103,7 +104,7 @@ void InternalCompile(char* file_name, Mode mode) {
   Arena scratch = allocate_arena(DEFAULT_MEM);
   // scratch.next_ptr += 10;
   ReplacePseudoRegisters(&scratch, arm_program);
-  release(&scratch);
+  arena_release(&scratch);
   PrettyPrintAssemblyAST(arm_program);
   InstructionFixUp(&arena, arm_program);
   PrettyPrintAssemblyAST(arm_program);

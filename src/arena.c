@@ -28,7 +28,7 @@ void* arena_alloc(Arena* arena, int size_in_bytes) {
   return (void *)ret;
 }
 
-void release(Arena* arena) {
+void arena_release(Arena* arena) {
   free(arena->to_free_ptr);
 }
 

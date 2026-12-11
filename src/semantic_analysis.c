@@ -20,6 +20,72 @@ void AddBlockGotoLabels(IdentifierMap* map, Block* block);
 void CheckBlockGotoLabels(IdentifierMap* map, Block* block);
 void LabelBlock(Block* block, char* continue_label, char* break_label);
 void GatherSwitchCases(Block* block, SwitchStatement* curr);
+void TypeCheckBlock(Block* b, SymbolTable* t);
+void TypeCheckDeclaration(Declaration* dec, SymbolTable* t);
+uint32_t Hash(const char* key);
+
+SymbolTable* MakeSymbolTable() {
+  SymbolTable* table = (SymbolTable*)calloc(1, sizeof(SymbolTable));
+  table->map = (SymbolKeyVal*)calloc(default_capacity, sizeof(SymbolKeyVal));
+  table->load_factor = 0.75;
+  table->capacity = default_capacity;
+  return table;
+}
+
+// TODO: probably could use a macro for our hash table implementations
+SymbolKeyVal* SymbolTableGet(SymbolTable* t, char* key) {
+  uint32_t h = Hash(key);
+  // Utilize power of two sizing, so we can use capacity as a size mask instead
+  // of having to do a modulo.
+  uint32_t i = h & (t->capacity - 1);
+  while (t->map[i].key != NULL) {
+    if (strcmp(t->map[i].key, key) == 0) {
+      return &t->map[i];
+    }
+    i = (i + 1) & (t->capacity - 1);
+  }
+  // Return NULL if not found.
+  return NULL;
+}
+
+void SymbolTableResize(SymbolTable* t) {
+  t->capacity <<= 1;
+  // Temporarily reset size... this allows us to reuse the MapPut function which
+  // will recount.
+  t->size = 0;
+  SymbolKeyVal* temp_list = t->map;
+  t->map = calloc(t->capacity, sizeof(SymbolKeyVal));
+  for (int i = 0; i < t->capacity >> 1; ++i) {
+    if (temp_list[i].key != NULL) {
+      SymbolTablePut(t, temp_list[i]);
+    }
+  }
+  free(temp_list);
+}
+
+void SymbolTablePut(SymbolTable* t, SymbolKeyVal key_val) {
+  if (t->size / (double)t->capacity > t->load_factor) {
+    SymbolTableResize(t);
+  }
+  uint32_t h = Hash(key_val.key);
+  // Utilize power of two sizing, so we can use capacity as a size mask instead
+  // of having to do a modulo.
+  uint32_t i = h & (t->capacity - 1);
+  while (t->map[i].key != NULL) {
+    if (strcmp(t->map[i].key, key_val.key) == 0) {
+      t->map[i] = key_val;
+      return;
+    }
+    i = (i + 1) & (t->capacity - 1);
+  }
+  t->map[i] = key_val;
+  t->size++;
+}
+
+void FreeSymbolTable(SymbolTable* t) {
+  free(t->map);
+  free(t);
+}
 
 // Lazy copying of variable map, probably ideal when smaller number
 // of variables. A direct memcpy seems like it could be ideal
@@ -84,9 +150,11 @@ void IdentifierMapResize(IdentifierMap* m) {
   IdentifierKeyVal* temp_list = m->identifier_map;
   m->identifier_map = calloc(m->capacity, sizeof(IdentifierKeyVal));
   for (int i = 0; i < m->capacity >> 1; ++i) {
-    IdentifierMapPut(m, temp_list[i].key, temp_list[i].val,
-                     temp_list[i].from_current_block,
-                     temp_list[i].has_external_linkage);
+    if (temp_list[i].key != NULL) {
+      IdentifierMapPut(m, temp_list[i].key, temp_list[i].val,
+                       temp_list[i].from_current_block,
+                       temp_list[i].has_external_linkage);
+    }
   }
   free(temp_list);
   return;
@@ -679,5 +747,192 @@ void AddLoopLabeling(Program* program) {
       GatherSwitchCases(program->function_declarations->items[i]->fun->body,
                         NULL);
     }
+  }
+}
+
+void TypeCheckExp(Exp* exp, SymbolTable* t) {
+  switch (exp->type) {
+    case eFunCall: {
+      SymbolKeyVal* sym = SymbolTableGet(t, exp->fun_call.name);
+      if (sym->type.s_type == S_INT) {
+        fprintf(stderr, "Variable used as a function\n");
+        exit(1);
+      }
+      if (sym->type.fun.num_params != exp->fun_call.args->length) {
+        fprintf(stderr, "Incorrect number of arguments\n");
+        exit(1);
+      }
+      for (int i = 0; i < exp->fun_call.args->length; ++i) {
+        TypeCheckExp(exp->fun_call.args->items[i], t);
+      }
+      break;
+    }
+    case eVar: {
+      SymbolKeyVal* v = SymbolTableGet(t, exp->identifier);
+      if (v == NULL) {
+        fprintf(stderr, "Symbol not found\n");
+        exit(1);
+      }
+      if (v->type.s_type != S_INT) {
+        fprintf(stderr, "Symbol has incorrect type for var\n");
+        exit(1);
+      }
+      break;
+    }
+    case eConditional:
+      TypeCheckExp(exp->conditional_exp.right, t);
+      TypeCheckExp(exp->conditional_exp.left, t);
+      TypeCheckExp(exp->conditional_exp.cond, t);
+      break;
+    case ePostFix:
+      TypeCheckExp(exp->post_fix.exp, t);
+      break;
+    case eAssignment:
+      TypeCheckExp(exp->assignment.left, t);
+      TypeCheckExp(exp->assignment.right, t);
+      break;
+    case eUnaryExp:
+      TypeCheckExp(exp->unary_exp.exp, t);
+      break;
+    case eBinaryExp:
+      TypeCheckExp(exp->binary_exp.right, t);
+      TypeCheckExp(exp->binary_exp.left, t);
+      break;
+    case eConst:
+      break;
+  }
+}
+
+void TypeCheckMaybeExp(Exp* e, SymbolTable* t) {
+  if (e == NULL) return;
+  TypeCheckExp(e, t);
+}
+
+void TypeCheckVarDecl(Declaration* dec, SymbolTable* t) {
+  SymbolTablePut(t, (SymbolKeyVal){.key = dec->identifier,
+                                   .type = (Type){.s_type = S_INT}});
+  if (dec->init != NULL) {
+    TypeCheckExp(dec->init, t);
+  }
+};
+
+void TypeCheckFunDecl(Declaration* dec, SymbolTable* t) {
+  FunctionSymbol f = {.num_params = dec->fun->params->length};
+  bool has_body = dec->fun->body != NULL;
+  bool already_defined = false;
+
+  SymbolKeyVal* v = SymbolTableGet(t, dec->fun->name);
+  if (v != NULL) {
+    if (v->type.fun.num_params != f.num_params) {
+      fprintf(stderr, "Incompatible function declaration of %s\n",
+              dec->fun->name);
+      exit(1);
+    }
+    already_defined = v->type.fun.is_defined;
+    if (already_defined && has_body) {
+      fprintf(stderr, "Function \"%s\" is defined multiple times\n",
+              dec->fun->name);
+      exit(1);
+    }
+  }
+  f.is_defined = already_defined || has_body;
+  SymbolTablePut(t, (SymbolKeyVal){.key = dec->fun->name,
+                                   .type = (Type){
+                                       .fun = f,
+                                       .s_type = S_FUN,
+                                   }});
+
+  if (has_body) {
+    for (int i = 0; i < dec->fun->params->length; ++i) {
+      SymbolTablePut(t, (SymbolKeyVal){.key = dec->fun->params->items[i],
+                                       .type = {.s_type = S_INT}});
+    }
+    TypeCheckBlock(dec->fun->body, t);
+  }
+}
+
+void TypeCheckForInit(ForInit* fi, SymbolTable* t) {
+  if (fi->type == FI_EXP) {
+    TypeCheckMaybeExp(fi->exp, t);
+    return;
+  }
+  TypeCheckDeclaration(fi->dec, t);
+}
+
+void TypeCheckStatement(Statement* s, SymbolTable* t) {
+  switch (s->type) {
+    case S_SWITCH:
+      TypeCheckExp(s->s_switch->cond, t);
+      break;
+    case S_CASE:
+      TypeCheckExp(s->s_case->cond, t);
+      TypeCheckStatement(s->s_case->statement, t);
+      break;
+    case S_DEFAULT:
+      TypeCheckStatement(s->s_default->statement, t);
+      break;
+    case S_GOTO_LABEL:
+      TypeCheckStatement(s->goto_label->statement, t);
+      break;
+    case S_IF:
+      TypeCheckStatement(s->if_statement->statement, t);
+      TypeCheckExp(s->if_statement->cond, t);
+      if (s->if_statement->has_else) {
+        TypeCheckStatement(s->if_statement->else_statement, t);
+      }
+      break;
+    case S_FOR:
+      TypeCheckForInit(s->s_for->for_init, t);
+      TypeCheckMaybeExp(s->s_for->cond, t);
+      TypeCheckMaybeExp(s->s_for->post, t);
+      TypeCheckStatement(s->s_for->body, t);
+      break;
+    case S_DO_WHILE:
+    case S_WHILE:
+      TypeCheckExp(s->s_while->cond, t);
+      TypeCheckStatement(s->s_while->body, t);
+      break;
+    case S_BLOCK:
+      TypeCheckBlock(s->block, t);
+      break;
+    case S_EXP:
+      TypeCheckExp(s->exp, t);
+      break;
+    case S_RETURN:
+      TypeCheckExp(s->exp, t);
+      break;
+    default:
+      break;
+  }
+}
+
+void TypeCheckDeclaration(Declaration* dec, SymbolTable* t) {
+  switch (dec->type) {
+    case D_VARIABLE_DECL:
+      TypeCheckVarDecl(dec, t);
+      break;
+    case D_FUNCTION_DECL:
+      TypeCheckFunDecl(dec, t);
+      break;
+  }
+}
+
+void TypeCheckBlock(Block* b, SymbolTable* t) {
+  for (int i = 0; i < b->list->length; ++i) {
+    switch (b->list->items[i]->type) {
+      case B_STATEMENT:
+        TypeCheckStatement(b->list->items[i]->statement, t);
+        break;
+      case B_DECLARATION:
+        TypeCheckDeclaration(b->list->items[i]->declaration, t);
+        break;
+    }
+  }
+}
+
+SymbolTable* TypeCheckProgram(Program* program) {
+  SymbolTable* t = MakeSymbolTable();
+  for (int i = 0; i < program->function_declarations->length; ++i) {
+    TypeCheckFunDecl(program->function_declarations->items[i], t);
   }
 }

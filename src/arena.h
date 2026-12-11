@@ -13,7 +13,7 @@ typedef struct {
 
 Arena allocate_arena(int size_in_bytes);
 void* arena_alloc(Arena* arena, int size_in_bytes);
-void release(Arena* arena);
+void arena_release(Arena* arena);
 
 #define DECL_LIST(name, type) \
   typedef struct name {       \

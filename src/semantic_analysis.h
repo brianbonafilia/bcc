@@ -7,6 +7,49 @@
 
 #include "parser.h"
 
+/**
+ * We use a symbol table to track type and transform the AST. Types are defined
+ * as follows below
+ *
+ * type = Int | FunType(int param_count)
+ *
+ */
+
+typedef struct {
+  int num_params;
+  bool is_defined;
+} FunctionSymbol;
+
+typedef enum {
+  S_INT,
+  S_FUN
+} SymbolType;
+
+typedef struct {
+  SymbolType s_type;
+  union {
+    FunctionSymbol fun;
+  };
+} Type;
+
+typedef struct {
+  char* key;
+  Type type;
+} SymbolKeyVal;
+
+typedef struct {
+  SymbolKeyVal* map;
+  int size;
+  int capacity;
+  double load_factor;
+} SymbolTable;
+
+SymbolTable* MakeSymbolTable();
+void FreeSymbolTable(SymbolTable* t);
+
+SymbolKeyVal* SymbolTableGet(SymbolTable* t, char* key);
+void SymbolTablePut(SymbolTable* t, SymbolKeyVal key_val);
+
 typedef struct {
   char* key;
   char* val;
@@ -33,6 +76,7 @@ void FreeMap(IdentifierMap* m);
 
 void AnalyzeSemantics(Program* program);
 void AddLoopLabeling(Program* program);
+SymbolTable* TypeCheckProgram(Program* program);
 void ResolveDeclaration(IdentifierMap* m, Declaration* dec);
 void ResolveStatement(IdentifierMap* m, Statement* statement);
 void ResolveExp(IdentifierMap* m, Exp* exp);
