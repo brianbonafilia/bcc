@@ -386,7 +386,9 @@ void PrintTackyFunction(TackyFunction* tf, int padding) {
 void PrettyPrintTacky(TackyProgram* tacky_program) {
   printf("Program(\n");
   printf("  Function(\n");
-  PrintTackyFunction(tacky_program->function_def, 4);
+  for (int i = 0; i < tacky_program->functions->length; ++i) {
+    PrintTackyFunction(tacky_program->functions->items[i], 4);
+  }
   printf("  )\n)\n");
 }
 
@@ -421,8 +423,8 @@ void PrintOperand(Operand op) {
     case PSEUDO:
       printf("%s", op.identifier);
       return;
-    case STACK:
-      printf("Stack(%d)", op.stack_location);
+    case MEM:
+      printf("MEM(%s, %d)", GetRegisterStr(op.mem.base), op.mem.offset);
       return;
   }
 }
@@ -552,8 +554,8 @@ void PrintArmFunc(ArmFunction* f, int padding) {
   printf("%*sidentifier = \"%s\"\n", padding, "", f->name);
   printf("%*sinstructions = [\n", padding, "");
   padding += 2;
-  for (int i = 0; i < f->length; ++i) {
-    PrintArmInstruction(f->instructions + i, padding);
+  for (int i = 0; i < f->instructions->length; ++i) {
+    PrintArmInstruction(f->instructions->items + i, padding);
   }
   padding -= 2;
   printf("%*s]\n", padding, "");
@@ -562,6 +564,8 @@ void PrintArmFunc(ArmFunction* f, int padding) {
 void PrettyPrintAssemblyAST(ArmProgram* arm_program) {
   printf("ArmProgram(\n");
   printf("  Function(\n");
-  PrintArmFunc(arm_program->function_def, 4);
+  for (int i = 0; i < arm_program->functions->length; ++i) {
+    PrintArmFunc(arm_program->functions->items[i], 4);
+  }
   printf("  )\n)\n");
 }

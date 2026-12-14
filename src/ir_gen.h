@@ -136,8 +136,10 @@ struct TackyInstruction {
   };
 };
 
+DECL_LIST(TackyFunctionList, TackyFunction*);
+
 typedef struct {
-  TackyFunction* function_def;
+  TackyFunctionList* functions;
 } TackyProgram;
 
 TackyProgram* EmitTackyProgram(Arena* arena, Program* program);

@@ -24,6 +24,10 @@ typedef enum {
   STR,
   // load from mem to register
   LDR,
+  STP, // Store pair
+  LDP, // Load pair
+  PROLOGUE,
+  EPILOGUE,
   RET,
   UNARY,
   BINARY,
@@ -35,32 +39,43 @@ typedef enum {
   LABEL,
   CMP,
   CMP_BRANCH,
+  CALL
 } InstructionType;
 
 typedef enum {
   W0,
+  W1,
+  W2,
+  W3,
+  W4,
+  W5,
+  W6,
+  W7,
   W10,
   W11,
   W12,
   W13,
+  X29,
+  SP
 } Register;
 
-typedef enum {
-  REGISTER,
-  IMM,
-  PSEUDO,
-  STACK
-} OperandType;
+typedef enum { REGISTER, IMM, PSEUDO, MEM } OperandType;
+
+// Represent memory access for now as register plus offset.
+typedef struct {
+  Register base;
+  int offset;
+} Mem;
 
 typedef struct {
   OperandType type;
   union {
     // immediate value
     int imm;
-    // stack location within frame
-    int stack_location;
     // variable name, 31 char max as per C lang.
     char identifier[32];
+    // use a register and base to represent a memory addr.
+    Mem mem;
     // self explanatory :)
     Register reg;
   };
@@ -121,7 +136,15 @@ typedef struct {
 
 typedef enum {
   // equal , not equal, greater, greater equal...
-  B_E, B_NE, B_G, B_GE, B_L, B_LE, B_Z, B_NZ, B_NO_CC
+  B_E,
+  B_NE,
+  B_G,
+  B_GE,
+  B_L,
+  B_LE,
+  B_Z,
+  B_NZ,
+  B_NO_CC
 } ArmCC;
 
 typedef struct {
@@ -144,6 +167,10 @@ typedef struct {
 } ArmLabel;
 
 typedef struct {
+  char* identifier;
+} Call;
+
+typedef struct {
   InstructionType type;
   union {
     Mov mov;
@@ -151,6 +178,7 @@ typedef struct {
     ArmBinary binary;
     ArmMsub msub;
     AllocStack alloc_stack;
+    Call call;
     Branch branch;
     CompareBranch cmp_branch;
     ArmLabel label;
@@ -158,22 +186,26 @@ typedef struct {
   };
 } Instruction;
 
-typedef struct {
-  char* name;
-  Instruction* instructions;
-  int length;
-} ArmFunction;
+DECL_LIST(InstructionList,Instruction);
 
 typedef struct {
-  ArmFunction* function_def;
+  char* name;
+  InstructionList* instructions;
+} ArmFunction;
+
+DECL_LIST(ArmFunctionList, ArmFunction*);
+
+typedef struct {
+  ArmFunctionList* functions;
 } ArmProgram;
 
 ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program);
-void ReplacePseudoRegisters(Arena* scratch, ArmProgram* tacky_program);
+// returns number of local variables.
+int ReplacePseudoRegisters(Arena* scratch, ArmFunction* fun);
 void InstructionFixUp(Arena* arena, ArmProgram* tacky_program);
 void WriteArmAssembly(ArmProgram* program, char* s_file);
 char* GetCcStr(ArmCC cc);
 char* GetRegisterStr(Register reg);
 char* ToUnaryOpStr(UnaryOperator op);
 char* ToBinaryOpStr(BinaryOperator op);
-#endif //BCC_SRC_CODEGEN_H_
+#endif  // BCC_SRC_CODEGEN_H_
