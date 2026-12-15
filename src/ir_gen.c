@@ -674,6 +674,7 @@ bool EmitTackyBlock(Arena* arena, Block* block, TackyFunction* tf) {
 TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
   TackyFunction* tf = arena_alloc(arena, sizeof(TackyFunction));
   tf->identifier = func->name;
+  tf->params = func->params;
   // If a function doesn't end with a return statement, we will help out by
   // simply returning 0.
   if (!EmitTackyBlock(arena, func->body, tf)) {

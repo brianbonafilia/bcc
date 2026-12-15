@@ -127,7 +127,7 @@ void AssembleAndLink(char* file_name, const char* output_file,
   if (rc == 0) {
     char** argv =
         compile_only
-            ? (char*[]){"gcc", "-c", file_name_copy, "-o", outfile, NULL}
+            ? (char*[]){"gcc", "-c", file_name_copy, NULL}
             : (char*[]){"gcc", file_name_copy, "-o", outfile, NULL};
 
     execvp("/usr/bin/gcc", argv);

@@ -55,7 +55,8 @@ typedef enum {
   W11,
   W12,
   W13,
-  X29,
+  X29, // base pointer
+  X30, // link register
   SP
 } Register;
 
@@ -168,6 +169,7 @@ typedef struct {
 
 typedef struct {
   char* identifier;
+  int num_stack_args;
 } Call;
 
 typedef struct {

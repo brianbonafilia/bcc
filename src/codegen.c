@@ -262,7 +262,7 @@ void AppendTackyLabel(Arena* arena, ArmFunction* af, labelStr label) {
 }
 
 void AppendTackyFunCall(Arena* a, ArmFunction* af, TackyFunCall fun_call) {
-  Register* regs = {W0, W1, W2, W3, W4, W5, W6, W7};
+  Register* regs = (Register[]){W0, W1, W2, W3, W4, W5, W6, W7};
   for (int i = 0; i < fun_call.args->length; ++i) {
     if (i < 8) {
       LIST_APPEND(
@@ -274,15 +274,25 @@ void AppendTackyFunCall(Arena* a, ArmFunction* af, TackyFunCall fun_call) {
                          }}));
       continue;
     }
-    //    LIST_APPEND(
-    //        a, af,
-    //        ((Instruction){.type = MOV,
-    //                       .mov = (Mov){
-    //                           .src =
-    //                           TackyValToArmVal(fun_call.args->items[i]), .dst
-    //                           = (Operand){.type = PSEUDO}
-    //                       }}))
+    LIST_APPEND(
+        a, af->instructions,
+        ((Instruction){
+            .type = MOV,
+            .mov =
+                (Mov){.src = TackyValToArmVal(fun_call.args->items[i]),
+                      .dst = (Operand){
+                          .type = MEM,
+                          .mem = (Mem){.base = SP, .offset = (i - 8) * 4}}}}));
   }
+
+  Instruction c = {.type = CALL, .call = {}};
+  c.call.identifier = arena_alloc(a, sizeof(strlen(fun_call.identifier) + 1));
+  sprintf(c.call.identifier, "%s", fun_call.identifier);
+  LIST_APPEND(a, af->instructions, c);
+  Operand dst = TackyValToArmVal(fun_call.dst);
+  Instruction mv_res = {
+      .type = MOV, .mov = {.src = {.type = REGISTER, .reg = W0}, .dst = dst}};
+  LIST_APPEND(a, af->instructions, mv_res);
 }
 
 void AppendArmInstruction(Arena* arena, ArmFunction* arm_func,
@@ -296,6 +306,8 @@ void AppendArmInstruction(Arena* arena, ArmFunction* arm_func,
                   ((Instruction){.type = MOV, .mov = mov}));
       LIST_APPEND(arena, arm_func->instructions,
                   ((Instruction){.type = DEALLOC_STACK}));
+      LIST_APPEND(arena, arm_func->instructions,
+                  ((Instruction){.type = EPILOGUE}));
       LIST_APPEND(arena, arm_func->instructions, ((Instruction){.type = RET}));
       return;
     }
@@ -330,6 +342,34 @@ ArmFunction* ToArmFunctionFromTacky(Arena* arena, TackyFunction* tacky_fun) {
   arm_fun = arena_alloc(arena, sizeof(ArmFunction));
   arm_fun->name = tacky_fun->identifier;
   arm_fun->instructions = arena_alloc(arena, sizeof(InstructionList));
+  Register* regs = (Register[]){W0, W1, W2, W3, W4, W5, W6, W7};
+  for (int i = 0; i < tacky_fun->params->length; ++i) {
+    Instruction n;
+    if (i < 8) {
+      n = (Instruction){.type = MOV,
+                        .mov = {.src =
+                                    {
+                                        .type = REGISTER,
+                                        .reg = regs[i],
+                                    },
+                                .dst = {
+                                    .type = PSEUDO,
+                                }}};
+    } else {
+      n = (Instruction){.type = MOV,
+                        .mov = {.src = {.type = MEM,
+                                        .mem =
+                                            {
+                                                .base = X29,
+                                                .offset = 16 + 4 * (i - 8),
+                                            }},
+                                .dst = {
+                                    .type = PSEUDO,
+                                }}};
+    }
+    sprintf(n.mov.dst.identifier, "param%d", i);
+    LIST_APPEND(arena, arm_fun->instructions, n);
+  }
   for (int i = 0; i < tacky_fun->instructions->length; ++i) {
     AppendArmInstruction(arena, arm_fun, tacky_fun->instructions->items[i]);
   }
@@ -350,7 +390,7 @@ ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program) {
 int GetVarNum(Arena* scratch, char** identifiers, int* size, char* match) {
   for (int i = 0; i < *size; ++i) {
     if (strcmp(identifiers[i], match) == 0) {
-      return i;
+      return i + 1;
     }
   }
   if (*size == 100) {
@@ -359,7 +399,7 @@ int GetVarNum(Arena* scratch, char** identifiers, int* size, char* match) {
   }
   char* copy = arena_alloc(scratch, sizeof(char) * strlen(match) + 1);
   identifiers[(*size)++] = strcpy(copy, match);
-  return *size - 1;
+  return *size;
 }
 
 void ReplaceFunctionPseudoRegisters(Arena* scratch, char** identifiers,
@@ -405,13 +445,13 @@ void UpdateInstructions(Arena* arena, ArmFunction* func, int num_local_vars) {
       arena_alloc(arena, sizeof(InstructionList));
   LIST_APPEND(arena, next_list_instr, ((Instruction){.type = PROLOGUE}));
   LIST_APPEND(arena, next_list_instr, (Instruction){});
-  for (int i = 0; i < func->instructions->length - 1; ++i) {
+  for (int i = 0; i < func->instructions->length; ++i) {
     Instruction next = func->instructions->items[i];
     if (next.type == MOV && next.mov.src.type == MEM &&
         next.mov.dst.type == MEM) {
-      next.type = STR;
+      next.type = LDR;
       Instruction after;
-      after.type = LDR;
+      after.type = STR;
       after.mov.src = (Operand){.type = REGISTER, .reg = W10};
       after.mov.dst = next.mov.dst;
       next.mov.dst = (Operand){.type = REGISTER, .reg = W10};
@@ -421,6 +461,17 @@ void UpdateInstructions(Arena* arena, ArmFunction* func, int num_local_vars) {
       if (next.mov.src.type == MEM) {
         next.type = LDR;
       } else if (next.mov.dst.type == MEM) {
+        if (next.mov.src.type == IMM) {
+          next.type = LDR;
+          Instruction after;
+          after.type = STR;
+          after.mov.src = (Operand){.type = REGISTER, .reg = W10};
+          after.mov.dst = next.mov.dst;
+          next.mov.dst = (Operand){.type = REGISTER, .reg = W10};
+          LIST_APPEND(arena, next_list_instr, next);
+          LIST_APPEND(arena, next_list_instr, after);
+          continue;
+        }
         next.type = STR;
       } else if (next.mov.src.type == IMM) {
         // TODO: actually check if it can fit a move...
@@ -442,8 +493,6 @@ void UpdateInstructions(Arena* arena, ArmFunction* func, int num_local_vars) {
       };
     }
   }
-  LIST_APPEND(arena, next_list_instr, ((Instruction){.type = EPILOGUE}));
-  LIST_APPEND(arena, next_list_instr, ((Instruction){.type = RET}));
   func->instructions = next_list_instr;
 }
 
@@ -484,6 +533,27 @@ void WriteRegister(Register reg, FILE* asm_f) {
   switch (reg) {
     case W0:
       fprintf(asm_f, "W0");
+      return;
+    case W1:
+      fprintf(asm_f, "W1");
+      return;
+    case W2:
+      fprintf(asm_f, "W2");
+      return;
+    case W3:
+      fprintf(asm_f, "W3");
+      return;
+    case W4:
+      fprintf(asm_f, "W4");
+      return;
+    case W5:
+      fprintf(asm_f, "W5");
+      return;
+    case W6:
+      fprintf(asm_f, "W6");
+      return;
+    case W7:
+      fprintf(asm_f, "W7");
       return;
     case W11:
       fprintf(asm_f, "W11");
@@ -703,8 +773,15 @@ void WriteInstruction(Instruction* instruction, FILE* asm_f) {
     case CMP_BRANCH:
       WriteCmpBranch(asm_f, instruction->cmp_branch);
       return;
+    case CALL:
+      fprintf(asm_f, "%*sBL _%s\n", ASM_PADDING, "", instruction->call.identifier);
+      return;
     case EPILOGUE:
+      fprintf(asm_f, "%*sLDP x29, x30, [sp], #16\n", ASM_PADDING, "");
+      return;
     case PROLOGUE:
+      fprintf(asm_f, "%*sSTP x29, x30, [sp, #-16]!\n", ASM_PADDING, "");
+      fprintf(asm_f, "%*sMOV  x29, sp\n", ASM_PADDING, "");
       return;
     default:
       fprintf(stderr, "failed to write instruction, unknown translation\n");
