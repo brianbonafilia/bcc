@@ -640,7 +640,7 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
 }
 
 void EmitTackyDeclaration(Arena* a, Declaration* d, TackyFunction* tf) {
-  if (d->init == NULL) {
+  if (d->type == D_FUNCTION_DECL || d->init == NULL) {
     return;
   }
   TackyVal v = EmitTacky(a, d->init, tf);

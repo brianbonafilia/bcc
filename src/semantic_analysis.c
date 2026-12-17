@@ -194,7 +194,7 @@ char* AssignName(char* dst, char* name) {
 }
 
 char* AssignGotoLabel(char* dst, char* name) {
-  sprintf(dst, "L%s%d", name, label_count);
+  sprintf(dst, "L%s%d", name, label_count++);
   return dst;
 }
 

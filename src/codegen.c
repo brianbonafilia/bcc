@@ -286,7 +286,7 @@ void AppendTackyFunCall(Arena* a, ArmFunction* af, TackyFunCall fun_call) {
   }
 
   Instruction c = {.type = CALL, .call = {}};
-  c.call.identifier = arena_alloc(a, sizeof(strlen(fun_call.identifier) + 1));
+  c.call.identifier = arena_alloc(a, strlen(fun_call.identifier) + 1);
   sprintf(c.call.identifier, "%s", fun_call.identifier);
   LIST_APPEND(a, af->instructions, c);
   Operand dst = TackyValToArmVal(fun_call.dst);
@@ -367,7 +367,7 @@ ArmFunction* ToArmFunctionFromTacky(Arena* arena, TackyFunction* tacky_fun) {
                                     .type = PSEUDO,
                                 }}};
     }
-    sprintf(n.mov.dst.identifier, "param%d", i);
+    sprintf(n.mov.dst.identifier, "%s", tacky_fun->params->items[i]);
     LIST_APPEND(arena, arm_fun->instructions, n);
   }
   for (int i = 0; i < tacky_fun->instructions->length; ++i) {

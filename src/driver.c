@@ -35,6 +35,18 @@ void RemoveFileExtension(char* out_file) {
   *out_file = '\0';
 }
 
+char* AddFileExtension(char* out_file, char* file_ext) {
+  char* ret = malloc(strlen(out_file) + strlen(file_ext) + 1);
+  int i = 0;
+  while (*out_file != '\0') {
+    ret[i++] = *(out_file++);
+  }
+  while (*file_ext != '\0') {
+    ret[i++] = *(file_ext++);
+  }
+  return ret;
+}
+
 void Preprocess(const char* file_name) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
@@ -125,9 +137,14 @@ void AssembleAndLink(char* file_name, const char* output_file,
     exit(2);
   }
   if (rc == 0) {
+    if (compile_only) {
+      char* tmp = AddFileExtension(outfile, ".o");
+      free(outfile);
+      outfile = tmp;
+    }
     char** argv =
         compile_only
-            ? (char*[]){"gcc", "-c", file_name_copy, NULL}
+            ? (char*[]){"gcc", "-c", file_name_copy, "-o", outfile, NULL}
             : (char*[]){"gcc", file_name_copy, "-o", outfile, NULL};
 
     execvp("/usr/bin/gcc", argv);
