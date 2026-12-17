@@ -106,7 +106,13 @@ Token GetConstantToken(FILE *fp) {
   Token result;
   int index = 0;
   char c = fgetc(fp);
-  while (isdigit(c)) {
+  result.value[index++] = c;
+  c = fgetc(fp);
+  if (c == 'x' || c == 'X') {
+    result.value[index++] = c;
+    c = fgetc(fp);
+  }
+  while (isxdigit(c)) {
     result.value[index++] = c;
     c = fgetc(fp);
   }

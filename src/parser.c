@@ -92,7 +92,7 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
     case tConstant:
       // TODO: use more proper parsing here. Or store const ints as ints.
       e = arena_alloc(arena, sizeof(Exp));
-      e->const_val = atoi(token.value);
+      e->const_val = strtol(token.value, NULL, 0);
       break;
     case tIdentifier:
       e = arena_alloc(arena, sizeof(Exp));
