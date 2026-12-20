@@ -90,41 +90,38 @@ void AppendArmUnary(Arena* arena, ArmFunction* af, TackyInstruction ti) {
   Mov mov;
   mov.src = TackyValToArmVal(ti.unary.src);
   mov.dst = (Operand){.type = REGISTER, .reg = W11};
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
   ArmUnary unary = (ArmUnary){.op = TackyUnaryOpToArm(ti.unary.op), .reg = W11};
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = UNARY, .unary = unary}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = UNARY, .unary = unary}));
   mov.src = (Operand){.type = REGISTER, .reg = W11};
   mov.dst = TackyValToArmVal(ti.unary.dst);
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
 }
 
 void AppendArmRemainder(Arena* arena, ArmFunction* af, TackyInstruction ti) {
   Mov mov;
   mov.src = TackyValToArmVal(ti.binary.left);
   mov.dst = (Operand){.type = REGISTER, .reg = W11};
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
   mov.src = TackyValToArmVal(ti.binary.right);
   mov.dst.reg = W12;
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){
-                  .type = BINARY,
-                  .binary = (ArmBinary){
-                      .op = A_DIVIDE, .left = W11, .right = W12, .dst = W13}}));
   LIST_APPEND(
-      arena, af->instructions,
-      ((Instruction){
-          .type = MSUB,
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(arena, af->instructions,
+      ((Instruction){.type = BINARY,
+          .binary = (ArmBinary){
+              .op = A_DIVIDE, .left = W11, .right = W12, .dst = W13}}));
+  LIST_APPEND(arena, af->instructions,
+      ((Instruction){.type = MSUB,
           .msub = (ArmMsub){.dst = W13, .left = W11, .right = W12, .m = W13}}));
   mov.src = (Operand){.type = REGISTER, .reg = W13};
   mov.dst = TackyValToArmVal(ti.binary.dst);
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
 }
 
 ArmCC GetArmCC(TackyBinaryOp op) {
@@ -155,33 +152,32 @@ void AppendArmBinary(Arena* arena, ArmFunction* af, TackyInstruction ti) {
   Mov mov;
   mov.src = TackyValToArmVal(ti.binary.left);
   mov.dst = (Operand){.type = REGISTER, .reg = W11};
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
   mov.src = TackyValToArmVal(ti.binary.right);
   mov.dst.reg = W12;
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
   LIST_APPEND(
-      arena, af->instructions,
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(arena, af->instructions,
       ((Instruction){.type = BINARY,
-                     .binary = (ArmBinary){.op = ToArmBinaryOp(ti.binary.op),
-                                           .left = W11,
-                                           .right = W12,
-                                           .dst = W12}}));
+          .binary = (ArmBinary){.op = ToArmBinaryOp(ti.binary.op),
+              .left = W11,
+              .right = W12,
+              .dst = W12}}));
   /* For comparing operations, move results instructions to W12 */
   if (af->instructions->items[af->instructions->length - 1].binary.op ==
       A_CMP) {
     LIST_APPEND(arena, af->instructions,
-                ((Instruction){.type = SET_CC,
-                               .set_cc = (SetCC){
-                                   .reg = W12,
-                                   .cc = GetArmCC(ti.binary.op),
-                               }}));
+        ((Instruction){.type = SET_CC,
+            .set_cc = (SetCC){
+                .reg = W12,
+                .cc = GetArmCC(ti.binary.op),
+            }}));
   }
   mov.src = (Operand){.type = REGISTER, .reg = W12};
   mov.dst = TackyValToArmVal(ti.binary.dst);
-  LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV, .mov = mov}));
+  LIST_APPEND(
+      arena, af->instructions, ((Instruction){.type = MOV, .mov = mov}));
 }
 
 void AppendTackyJmp(Arena* arena, ArmFunction* af, TackyInstruction ti) {
@@ -221,15 +217,15 @@ void AppendTackyJmp(Arena* arena, ArmFunction* af, TackyInstruction ti) {
   }
   // notably we throw the cmp val into a work register.
   LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV,
-                             .mov = (Mov){
-                                 .src = TackyValToArmVal(ti.jump_cond.val),
-                                 .dst =
-                                     (Operand){
-                                         .type = REGISTER,
-                                         .reg = W13,
-                                     },
-                             }}));
+      ((Instruction){.type = MOV,
+          .mov = (Mov){
+              .src = TackyValToArmVal(ti.jump_cond.val),
+              .dst =
+                  (Operand){
+                      .type = REGISTER,
+                      .reg = W13,
+                  },
+          }}));
   LIST_APPEND(arena, af->instructions, instr);
 }
 
@@ -237,20 +233,20 @@ void AppendTackyCopy(Arena* arena, ArmFunction* af, TackyCopy copy) {
   // have to write to a temp register first to ensure we write to
   // stack correctly.
   LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV,
-                             .mov = (Mov){.src = TackyValToArmVal(copy.src),
-                                          .dst = (Operand){
-                                              .reg = W13,
-                                          }}}));
+      ((Instruction){.type = MOV,
+          .mov = (Mov){.src = TackyValToArmVal(copy.src),
+              .dst = (Operand){
+                  .reg = W13,
+              }}}));
   LIST_APPEND(arena, af->instructions,
-              ((Instruction){.type = MOV,
-                             .mov = (Mov){
-                                 .src =
-                                     (Operand){
-                                         .reg = W13,
-                                     },
-                                 .dst = TackyValToArmVal(copy.dst),
-                             }}));
+      ((Instruction){.type = MOV,
+          .mov = (Mov){
+              .src =
+                  (Operand){
+                      .reg = W13,
+                  },
+              .dst = TackyValToArmVal(copy.dst),
+          }}));
 }
 
 void AppendTackyLabel(Arena* arena, ArmFunction* af, labelStr label) {
@@ -265,24 +261,19 @@ void AppendTackyFunCall(Arena* a, ArmFunction* af, TackyFunCall fun_call) {
   Register* regs = (Register[]){W0, W1, W2, W3, W4, W5, W6, W7};
   for (int i = 0; i < fun_call.args->length; ++i) {
     if (i < 8) {
-      LIST_APPEND(
-          a, af->instructions,
+      LIST_APPEND(a, af->instructions,
           ((Instruction){.type = MOV,
-                         .mov = (Mov){
-                             .src = TackyValToArmVal(fun_call.args->items[i]),
-                             .dst = (Operand){.type = REGISTER, .reg = regs[i]},
-                         }}));
+              .mov = (Mov){
+                  .src = TackyValToArmVal(fun_call.args->items[i]),
+                  .dst = (Operand){.type = REGISTER, .reg = regs[i]},
+              }}));
       continue;
     }
-    LIST_APPEND(
-        a, af->instructions,
-        ((Instruction){
-            .type = MOV,
-            .mov =
-                (Mov){.src = TackyValToArmVal(fun_call.args->items[i]),
-                      .dst = (Operand){
-                          .type = MEM,
-                          .mem = (Mem){.base = SP, .offset = (i - 8) * 4}}}}));
+    LIST_APPEND(a, af->instructions,
+        ((Instruction){.type = MOV,
+            .mov = (Mov){.src = TackyValToArmVal(fun_call.args->items[i]),
+                .dst = (Operand){.type = MEM,
+                    .mem = (Mem){.base = SP, .offset = (i - 8) * 4}}}}));
   }
 
   Instruction c = {.type = CALL, .call = {}};
@@ -295,19 +286,19 @@ void AppendTackyFunCall(Arena* a, ArmFunction* af, TackyFunCall fun_call) {
   LIST_APPEND(a, af->instructions, mv_res);
 }
 
-void AppendArmInstruction(Arena* arena, ArmFunction* arm_func,
-                          TackyInstruction t_instr) {
+void AppendArmInstruction(
+    Arena* arena, ArmFunction* arm_func, TackyInstruction t_instr) {
   switch (t_instr.type) {
     case TACKY_RETURN: {
       Mov mov;
       mov.src = TackyValToArmVal(t_instr.return_val);
       mov.dst = (Operand){.type = REGISTER, .reg = W0};
       LIST_APPEND(arena, arm_func->instructions,
-                  ((Instruction){.type = MOV, .mov = mov}));
+          ((Instruction){.type = MOV, .mov = mov}));
       LIST_APPEND(arena, arm_func->instructions,
-                  ((Instruction){.type = DEALLOC_STACK}));
-      LIST_APPEND(arena, arm_func->instructions,
-                  ((Instruction){.type = EPILOGUE}));
+          ((Instruction){.type = DEALLOC_STACK}));
+      LIST_APPEND(
+          arena, arm_func->instructions, ((Instruction){.type = EPILOGUE}));
       LIST_APPEND(arena, arm_func->instructions, ((Instruction){.type = RET}));
       return;
     }
@@ -347,25 +338,25 @@ ArmFunction* ToArmFunctionFromTacky(Arena* arena, TackyFunction* tacky_fun) {
     Instruction n;
     if (i < 8) {
       n = (Instruction){.type = MOV,
-                        .mov = {.src =
-                                    {
-                                        .type = REGISTER,
-                                        .reg = regs[i],
-                                    },
-                                .dst = {
-                                    .type = PSEUDO,
-                                }}};
+          .mov = {.src =
+                      {
+                          .type = REGISTER,
+                          .reg = regs[i],
+                      },
+              .dst = {
+                  .type = PSEUDO,
+              }}};
     } else {
       n = (Instruction){.type = MOV,
-                        .mov = {.src = {.type = MEM,
-                                        .mem =
-                                            {
-                                                .base = X29,
-                                                .offset = 16 + 4 * (i - 8),
-                                            }},
-                                .dst = {
-                                    .type = PSEUDO,
-                                }}};
+          .mov = {.src = {.type = MEM,
+                      .mem =
+                          {
+                              .base = X29,
+                              .offset = 16 + 4 * (i - 8),
+                          }},
+              .dst = {
+                  .type = PSEUDO,
+              }}};
     }
     sprintf(n.mov.dst.identifier, "%s", tacky_fun->params->items[i]);
     LIST_APPEND(arena, arm_fun->instructions, n);
@@ -380,8 +371,7 @@ ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program) {
   ArmProgram* arm_program = arena_alloc(arena, sizeof(ArmProgram));
   arm_program->functions = arena_alloc(arena, sizeof(ArmFunctionList));
   for (int i = 0; i < tacky_program->functions->length; ++i) {
-    LIST_APPEND(
-        arena, arm_program->functions,
+    LIST_APPEND(arena, arm_program->functions,
         ToArmFunctionFromTacky(arena, tacky_program->functions->items[i]));
   }
   return arm_program;
@@ -402,20 +392,20 @@ int GetVarNum(Arena* scratch, char** identifiers, int* size, char* match) {
   return *size;
 }
 
-void ReplaceFunctionPseudoRegisters(Arena* scratch, char** identifiers,
-                                    int* size, ArmFunction* fun) {
+void ReplaceFunctionPseudoRegisters(
+    Arena* scratch, char** identifiers, int* size, ArmFunction* fun) {
   for (int i = 0; i < fun->instructions->length; ++i) {
     Instruction* instruction = fun->instructions->items + i;
     if (instruction->type == MOV) {
       if (instruction->mov.src.type == PSEUDO) {
-        int pos = GetVarNum(scratch, identifiers, size,
-                            instruction->mov.src.identifier);
+        int pos = GetVarNum(
+            scratch, identifiers, size, instruction->mov.src.identifier);
         instruction->mov.src =
             (Operand){.type = MEM, .mem = (Mem){.base = X29, -pos * 4}};
       }
       if (instruction->mov.dst.type == PSEUDO) {
-        int pos = GetVarNum(scratch, identifiers, size,
-                            instruction->mov.dst.identifier);
+        int pos = GetVarNum(
+            scratch, identifiers, size, instruction->mov.dst.identifier);
         instruction->mov.dst =
             (Operand){.type = MEM, .mem = (Mem){.base = X29, -pos * 4}};
       }
@@ -618,7 +608,7 @@ char* ToUnaryOpStr(UnaryOperator op) {
 
 void WriteUnary(ArmUnary unary, FILE* asm_f) {
   fprintf(asm_f, "%*s%s  %s,  %s", ASM_PADDING, "", ToUnaryOpStr(unary.op),
-          GetRegisterStr(unary.reg), GetRegisterStr(unary.reg));
+      GetRegisterStr(unary.reg), GetRegisterStr(unary.reg));
 }
 
 char* ToBinaryOpStr(BinaryOperator op) {
@@ -658,13 +648,13 @@ void WriteBinary(ArmBinary binary, FILE* asm_f) {
     strcat(cmp_reg, ",  ");
   }
   fprintf(asm_f, "%*s%s  %s%s,  %s", ASM_PADDING, "", ToBinaryOpStr(binary.op),
-          cmp_reg, GetRegisterStr(binary.left), GetRegisterStr(binary.right));
+      cmp_reg, GetRegisterStr(binary.left), GetRegisterStr(binary.right));
 }
 
 void WriteMsub(ArmMsub msub, FILE* asm_f) {
   fprintf(asm_f, "%*sMSUB  %s,  %s,  %s,  %s", ASM_PADDING, "",
-          GetRegisterStr(msub.dst), GetRegisterStr(msub.right),
-          GetRegisterStr(msub.m), GetRegisterStr(msub.left));
+      GetRegisterStr(msub.dst), GetRegisterStr(msub.right),
+      GetRegisterStr(msub.m), GetRegisterStr(msub.left));
 }
 
 char* GetCcStr(ArmCC cc) {
@@ -695,7 +685,7 @@ char* GetCcStr(ArmCC cc) {
 
 void WriteArmSetCC(FILE* asm_f, SetCC set_cc) {
   fprintf(asm_f, "%*sCSET %s, %s\n", ASM_PADDING, "",
-          GetRegisterStr(set_cc.reg), GetCcStr(set_cc.cc));
+      GetRegisterStr(set_cc.reg), GetCcStr(set_cc.cc));
 }
 
 void WriteArmBranch(FILE* asm_f, Branch branch) {
@@ -704,7 +694,7 @@ void WriteArmBranch(FILE* asm_f, Branch branch) {
     return;
   }
   fprintf(asm_f, "%*sB.%s _%s\n", ASM_PADDING, "", GetCcStr(branch.cc),
-          branch.label);
+      branch.label);
 }
 
 char* GetBranchCcStr(ArmCC arm_cc) {
@@ -720,19 +710,19 @@ char* GetBranchCcStr(ArmCC arm_cc) {
 
 void WriteCmpBranch(FILE* asm_f, CompareBranch c_branch) {
   fprintf(asm_f, "%*sCB%s  %s, _%s \n", ASM_PADDING, "",
-          GetBranchCcStr(c_branch.branch.cc), GetRegisterStr(c_branch.reg),
-          c_branch.branch.label);
+      GetBranchCcStr(c_branch.branch.cc), GetRegisterStr(c_branch.reg),
+      c_branch.branch.label);
 }
 
 void WriteInstruction(Instruction* instruction, FILE* asm_f) {
   switch (instruction->type) {
     case ALLOC_STACK:
       fprintf(asm_f, "%*sSUB  sp, sp, #%d\n", ASM_PADDING, "",
-              RoundStackSize(instruction->alloc_stack.size) * VAR_SIZE);
+          RoundStackSize(instruction->alloc_stack.size) * VAR_SIZE);
       return;
     case DEALLOC_STACK:
       fprintf(asm_f, "%*sADD  sp, sp, #%d\n", ASM_PADDING, "",
-              RoundStackSize(instruction->alloc_stack.size) * VAR_SIZE);
+          RoundStackSize(instruction->alloc_stack.size) * VAR_SIZE);
       return;
     case MOV:
       fprintf(asm_f, "%*sMOV  ", ASM_PADDING, "");
@@ -774,7 +764,8 @@ void WriteInstruction(Instruction* instruction, FILE* asm_f) {
       WriteCmpBranch(asm_f, instruction->cmp_branch);
       return;
     case CALL:
-      fprintf(asm_f, "%*sBL _%s\n", ASM_PADDING, "", instruction->call.identifier);
+      fprintf(
+          asm_f, "%*sBL _%s\n", ASM_PADDING, "", instruction->call.identifier);
       return;
     case EPILOGUE:
       fprintf(asm_f, "%*sLDP x29, x30, [sp], #16\n", ASM_PADDING, "");

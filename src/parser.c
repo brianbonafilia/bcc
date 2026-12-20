@@ -11,7 +11,8 @@ Block* ParseBlock(Arena* arena, TokenList* list);
 Exp* ParseFactor(Arena* arena, TokenList* list);
 Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence);
 BlockItem* ParseBlockItem(Arena* arena, TokenList* list);
-Declaration* ParseDeclaration(Arena* arena, TokenList* list, bool variable_only);
+Declaration* ParseDeclaration(
+    Arena* arena, TokenList* list, bool variable_only);
 
 bool IsUnaryAssignment(UnaryOp op) {
   switch (op) {
@@ -26,7 +27,7 @@ bool IsUnaryAssignment(UnaryOp op) {
 void ExpectTokenType(Token token, TokenType type) {
   if (token.type != type) {
     fprintf(stderr, "Expected type %s but got type %s\n", TokenTypeStr(type),
-            TokenTypeStr(token.type));
+        TokenTypeStr(token.type));
     exit(2);
   }
 }
@@ -92,7 +93,7 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
     case tConstant:
       // TODO: use more proper parsing here. Or store const ints as ints.
       e = arena_alloc(arena, sizeof(Exp));
-      e->const_val = strtol(token.value, NULL, 0);
+      e->const_val = strtoul(token.value, NULL, 0);
       break;
     case tIdentifier:
       e = arena_alloc(arena, sizeof(Exp));
@@ -122,7 +123,7 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
       break;
     default:
       fprintf(stderr, "Unexpected token encountered parsing a factor: %s\n",
-              TokenTypeStr(token.type));
+          TokenTypeStr(token.type));
       exit(2);
   }
   Token* next_token = &list->tokens[0];
@@ -181,7 +182,7 @@ BinaryOp ParseBinop(Token token) {
       return GREATER_OR_EQUAL;
     default:
       fprintf(stderr, "Expected binary op or got type: %s\n",
-              TokenTypeStr(token.type));
+          TokenTypeStr(token.type));
       exit(2);
   }
 }
@@ -269,8 +270,8 @@ int Precedence(TokenType t) {
     case tAssignment:
       return 1;
     default:
-      fprintf(stderr, "Expected +,-,/,%%,=, or * got type: %s\n",
-              TokenTypeStr(t));
+      fprintf(
+          stderr, "Expected +,-,/,%%,=, or * got type: %s\n", TokenTypeStr(t));
       exit(2);
   }
 }
@@ -341,10 +342,9 @@ Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence) {
       Exp* right = ParseExp(arena, list, Precedence(next_token->type));
       Exp* a = arena_alloc(arena, sizeof(Exp));
       *a = (Exp){.type = eAssignment,
-                 .assignment =
-                     (Assignment){.left = left,
-                                  .right = right,
-                                  .type = ToAssignmentType(next_token->type)}};
+          .assignment = (Assignment){.left = left,
+              .right = right,
+              .type = ToAssignmentType(next_token->type)}};
       left = a;
     } else if (next_token->type == tQuestion) {
       Exp* middle = ParseConditionalMiddle(arena, list);
@@ -363,11 +363,11 @@ Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence) {
       Exp* right = ParseExp(arena, list, Precedence(next_token->type) + 1);
       Exp* binexp = arena_alloc(arena, sizeof(Exp));
       *binexp = (Exp){.type = eBinaryExp,
-                      .binary_exp = (BinaryExp){
-                          .op = op,
-                          .left = left,
-                          .right = right,
-                      }};
+          .binary_exp = (BinaryExp){
+              .op = op,
+              .left = left,
+              .right = right,
+          }};
       left = binexp;
     }
     next_token = &list->tokens[0];
@@ -548,7 +548,8 @@ Function* ParseFunDecl(Arena* a, TokenList* list) {
   return f;
 }
 
-Declaration* ParseDeclaration(Arena* arena, TokenList* list, bool variable_only) {
+Declaration* ParseDeclaration(
+    Arena* arena, TokenList* list, bool variable_only) {
   Declaration* dec = arena_alloc(arena, sizeof(Declaration));
   ExpectTokenType(DequeueToken(list), tInt);
   Token token = DequeueToken(list);
@@ -626,8 +627,8 @@ Program* ParseTokens(Arena* arena, TokenList list) {
   int i;
   program->function_declarations = arena_alloc(arena, sizeof(DeclList));
   for (i = 0; list.tokens[0].type != tEof; ++i) {
-    LIST_APPEND(arena, program->function_declarations,
-                ParseFunction(arena, &list));
+    LIST_APPEND(
+        arena, program->function_declarations, ParseFunction(arena, &list));
   }
   ExpectTokenType(DequeueToken(&list), tEof);
   return program;

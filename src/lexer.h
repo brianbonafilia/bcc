@@ -3,7 +3,7 @@
 
 #include <stdio.h>
 
-#define BRK "{}();~-+*/%|^&<>=:,"
+#define BRK "{}();~-+*/%|^&<>=:,?"
 
 static const char *TypeStr[] = {
     "tAssignment",
@@ -65,6 +65,8 @@ static const char *TypeStr[] = {
     "tCase",
     "tDefault",
     "tComma",
+    "tExtern",
+    "tStatic",
     "tEof"
 };
 
@@ -128,6 +130,8 @@ typedef enum {
   tCase,
   tDefault,
   tComma,
+  tExtern,
+  tStatic,
   tEof
 } TokenType;
 

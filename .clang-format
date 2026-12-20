@@ -10,3 +10,5 @@ IncludeCategories:
     Priority: 1
   - Regex: '^".*"'
     Priority: 2
+ContinuationIndentWidth: 4
+AlignAfterOpenBracket: DontAlign

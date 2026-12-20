@@ -156,11 +156,14 @@ void AssembleAndLink(char* file_name, const char* output_file,
 }
 
 void Compile(char* file_name, const char* output_file, Mode mode,
-             bool compile_only) {
+             bool compile_only, bool assembly_only) {
   Preprocess(file_name);
   ChangeFileExtension(file_name, PREPROCESSED_EXTENSION);
   InternalCompile(file_name, mode);
   ChangeFileExtension(file_name, ASSEMBLY_EXTENSION);
+  if (assembly_only) {
+    return;
+  }
   AssembleAndLink(file_name, output_file, compile_only);
   // CleanTemporaryFiles(file_name);
 }

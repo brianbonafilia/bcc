@@ -3,15 +3,9 @@
 
 #include <stdbool.h>
 
-typedef enum {
-  LEX,
-  PARSE,
-  VALIDATE,
-  TACKY,
-  CODEGEN,
-  FULL
-} Mode;
+typedef enum { LEX, PARSE, VALIDATE, TACKY, CODEGEN, FULL } Mode;
 
-void Compile(char* file_name, const char* out_file, Mode mode, bool compile_only);
+void Compile(char* file_name, const char* out_file, Mode mode,
+             bool compile_only, bool assembly_only);
 
-#endif // BCC_SRC_DRIVER_H
+#endif  // BCC_SRC_DRIVER_H

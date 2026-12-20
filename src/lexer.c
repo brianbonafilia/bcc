@@ -95,6 +95,13 @@ Token GetAlphaToken(FILE *fp) {
       result.type = tDefault;
       return result;
     }
+    if (strcmp(result.value, "extern") == 0) {
+      result.type = tExtern;
+      return result;
+    }
+    if (strcmp(result.value, "static") == 0) {
+      result.type = tStatic;
+    }
     result.type = tIdentifier;
     return result;
   }
