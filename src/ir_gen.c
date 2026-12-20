@@ -690,11 +690,11 @@ TackyFunction* EmitTackyFunction(Arena* arena, Function* func) {
 TackyProgram* EmitTackyProgram(Arena* arena, Program* program) {
   TackyProgram* pgrm = arena_alloc(arena, sizeof(TackyProgram));
   pgrm->functions = arena_alloc(arena, sizeof(TackyFunctionList));
-  for (int i = 0; i < program->function_declarations->length; ++i) {
-    if (program->function_declarations->items[i]->fun->body != NULL) {
+  for (int i = 0; i < program->declarations->length; ++i) {
+    if (program->declarations->items[i]->fun->body != NULL) {
       LIST_APPEND(arena, pgrm->functions,
                   EmitTackyFunction(
-                      arena, program->function_declarations->items[i]->fun));
+                      arena, program->declarations->items[i]->fun));
     }
   }
   return pgrm;

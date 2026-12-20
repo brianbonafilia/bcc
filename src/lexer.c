@@ -101,6 +101,7 @@ Token GetAlphaToken(FILE *fp) {
     }
     if (strcmp(result.value, "static") == 0) {
       result.type = tStatic;
+      return result;
     }
     result.type = tIdentifier;
     return result;

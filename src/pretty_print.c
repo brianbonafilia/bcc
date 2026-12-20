@@ -209,8 +209,8 @@ void PrintFunction(Function* function, int padding) {
         PrintStatement(function->body->list->items[i]->statement, padding + 2);
         break;
       case B_DECLARATION:
-        PrintDeclaration(function->body->list->items[i]->declaration,
-                         padding + 2);
+        PrintDeclaration(
+            function->body->list->items[i]->declaration, padding + 2);
     }
   }
   printf("%*s}\n", padding, "");
@@ -218,10 +218,12 @@ void PrintFunction(Function* function, int padding) {
 
 void PrettyPrintAST(Program* program) {
   printf("Program(\n");
-  for (int i = 0; i < program->function_declarations->length; ++i) {
-    printf("  Function(\n");
-    PrintFunction(program->function_declarations->items[i]->fun, 4);
-    printf("  )\n)\n");
+  for (int i = 0; i < program->declarations->length; ++i) {
+    if (program->declarations->items[i]->type == D_FUNCTION_DECL) {
+      printf("  Function(\n");
+      PrintFunction(program->declarations->items[i]->fun, 4);
+      printf("  )\n)\n");
+    }
   }
 }
 
@@ -485,8 +487,8 @@ void PrintArmUnary(ArmUnary unary, int padding) {
 
 void PrintArmBinary(ArmBinary binary, int padding) {
   printf("%*sBinary(%s, %s, %s, %s)\n", padding, "", ToBinaryOpStr(binary.op),
-         GetRegisterStr(binary.left), GetRegisterStr(binary.right),
-         GetRegisterStr(binary.dst));
+      GetRegisterStr(binary.left), GetRegisterStr(binary.right),
+      GetRegisterStr(binary.dst));
 }
 
 void PrintTwoAddress(Operand src, Operand dst) {
@@ -542,7 +544,7 @@ void PrintArmInstruction(Instruction* instr, int padding) {
       return;
     case SET_CC:
       printf("%*sCSET(%s, %s)\n", padding, "", GetCcStr(instr->set_cc.cc),
-             GetRegisterStr(instr->set_cc.reg));
+          GetRegisterStr(instr->set_cc.reg));
       return;
     case LABEL:
       printf("%*sLabel(%s)\n", padding, "", instr->label.identifier);

@@ -3,14 +3,15 @@
  * Parses a list of tokens using recursive descent.
  *
  * Initially scoped down to a small grammar, which is as follows
- * <program> ::= { <function_declaration> }
+ * <program> ::= { <declaration> }
  * <declaration> ::= <variable_declaration> | <function_declaration>
- * <function_declaration> ::= "int" <identifier> "(" <param_list> ")" ( <block> | ";" )
+ * <function_declaration> ::= { <specifier> }+ <identifier> "(" <param_list> ")" ( <block> | ";" )
  * <function> ::= "int" <identifier> "(" "void" ")" "{" { <block_item> } "}"
  * <param_list> ::= "void" | "int" "," <identifier> { "," "int" <identifier> }
  * <block_item> ::= <statement> | <declaration>
+ * <specifier> ::= "int" | "static" | "extern"
  * <block> ::= "{" { <block_item> } "}"
- * <variable_declaration> ::= "int" <identifier> [ "=" <exp> ] ";"
+ * <variable_declaration> ::= { <specifier> }+ <identifier> [ "=" <exp> ] ";"
  * <for_init> ::= <declaration> | [ <exp> ] ";"
  * <statement> ::= "return" <exp> ";"
  *      | <exp> ";"
@@ -38,11 +39,12 @@
  * <int> ::= ? constant ?
  *
  * With the Abstract Syntax Tree Defined as
- * program = Program(function_declaration*)
+ * program = Program(declaration*)
  * block_item = S(statement) | D(declaration)
  * declaration = FunDeclaration(function_declaration) | VarDecl(variable_declaration)
- * variable_declaration = (identifier name, exp? init)
- * function_definition = (identifier name, identifier* params, block? body)
+ * variable_declaration = (identifier name, exp? init, storage_class)
+ * function_definition = (identifier name, identifier* params, block? body, storage_class)
+ * storage_class = Static | Extern
  * block = Block(block_item*)
  * for_init = InitDecl(variable_declaration) | InitExp(exp?)
  * statement = Return(exp)
@@ -172,12 +174,13 @@ typedef enum {
   // TODO: labeled statements generalized.
 } StatementType;
 
+typedef enum { STORAGE_CLASS_UNDEFINED, STATIC, EXTERN } StorageClass;
+
 typedef enum { D_VARIABLE_DECL, D_FUNCTION_DECL } DeclarationType;
 
 DECL_LIST(DeclList, Declaration*);
 DECL_LIST(ParamList, char*);
 DECL_LIST(ArgList, Exp*);
-
 
 struct FunCall {
   char* name;
@@ -332,6 +335,7 @@ struct Statement {
 struct Declaration {
   DeclarationType type;
   char* identifier;
+  StorageClass storage_class;
   union {
     Exp* init;
     Function* fun;
@@ -341,6 +345,7 @@ struct Declaration {
 typedef struct {
   BlockItem** items;
   int length;
+  int capacity
 } BlockItemList;
 
 struct Function {
@@ -362,7 +367,7 @@ struct Block {
 };
 
 typedef struct {
-  DeclList* function_declarations;
+  DeclList* declarations;
 } Program;
 
 bool IsUnaryAssignment(UnaryOp op);

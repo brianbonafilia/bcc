@@ -548,9 +548,9 @@ void ResolveIdentifiers(Declaration* d, IdentifierMap* m) {
 
 void AnalyzeSemantics(Program* program) {
   IdentifierMap* map = MakeIdentifierMap();
-  for (int i = 0; i < program->function_declarations->length; ++i) {
-    ResolveIdentifiers(program->function_declarations->items[i], map);
-    ValidateGotoLabels(program->function_declarations->items[i]->fun);
+  for (int i = 0; i < program->declarations->length; ++i) {
+    ResolveIdentifiers(program->declarations->items[i], map);
+    ValidateGotoLabels(program->declarations->items[i]->fun);
   }
 }
 
@@ -740,11 +740,11 @@ void GatherSwitchCases(Block* block, SwitchStatement* curr) {
 }
 
 void AddLoopLabeling(Program* program) {
-  for (int i = 0; i < program->function_declarations->length; ++i) {
-    if (program->function_declarations->items[i]->fun->body != NULL) {
-      LabelBlock(program->function_declarations->items[i]->fun->body, NULL,
+  for (int i = 0; i < program->declarations->length; ++i) {
+    if (program->declarations->items[i]->fun->body != NULL) {
+      LabelBlock(program->declarations->items[i]->fun->body, NULL,
                  NULL);
-      GatherSwitchCases(program->function_declarations->items[i]->fun->body,
+      GatherSwitchCases(program->declarations->items[i]->fun->body,
                         NULL);
     }
   }
@@ -932,7 +932,7 @@ void TypeCheckBlock(Block* b, SymbolTable* t) {
 
 SymbolTable* TypeCheckProgram(Program* program) {
   SymbolTable* t = MakeSymbolTable();
-  for (int i = 0; i < program->function_declarations->length; ++i) {
-    TypeCheckFunDecl(program->function_declarations->items[i], t);
+  for (int i = 0; i < program->declarations->length; ++i) {
+    TypeCheckFunDecl(program->declarations->items[i], t);
   }
 }

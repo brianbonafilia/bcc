@@ -11,8 +11,8 @@ Block* ParseBlock(Arena* arena, TokenList* list);
 Exp* ParseFactor(Arena* arena, TokenList* list);
 Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence);
 BlockItem* ParseBlockItem(Arena* arena, TokenList* list);
-Declaration* ParseDeclaration(
-    Arena* arena, TokenList* list, bool variable_only);
+Declaration* ParseDeclaration(Arena* arena, TokenList* list);
+bool IsSpecifier(TokenType t);
 
 bool IsUnaryAssignment(UnaryOp op) {
   switch (op) {
@@ -387,9 +387,13 @@ Exp* ParseMaybeExp(Arena* arena, TokenList* list, TokenType end) {
 
 ForInit* ParseForInit(Arena* arena, TokenList* list) {
   ForInit* init = arena_alloc(arena, sizeof(ForInit));
-  if (list->tokens[0].type == tInt) {
+  if (IsSpecifier(list->tokens[0].type)) {
     init->type = FI_DECLARATION;
-    init->dec = ParseDeclaration(arena, list, true);
+    init->dec = ParseDeclaration(arena, list);
+    if (init->dec->type == D_FUNCTION_DECL) {
+      fprintf(stderr, "Cannot declare a function in a for initializer");
+      exit(1);
+    }
     return init;
   }
   init->type = FI_EXP;
@@ -548,8 +552,17 @@ Function* ParseFunDecl(Arena* a, TokenList* list) {
   return f;
 }
 
-Declaration* ParseDeclaration(
-    Arena* arena, TokenList* list, bool variable_only) {
+bool IsSpecifier(TokenType t) {
+  switch (t) {
+    case tInt:
+    case tStatic:
+    case tExtern:
+      return true;
+  }
+  return false;
+}
+
+Declaration* ParseForDeclaration(Arena* arena, TokenList* list) {
   Declaration* dec = arena_alloc(arena, sizeof(Declaration));
   ExpectTokenType(DequeueToken(list), tInt);
   Token token = DequeueToken(list);
@@ -568,9 +581,55 @@ Declaration* ParseDeclaration(
     ExpectTokenType(DequeueToken(list), tSemicolin);
     return dec;
   }
-  if (variable_only) {
-    fprintf(stderr, "Expected variable initialization\n");
+  fprintf(stderr, "Expected variable initialization\n");
+  exit(1);
+}
+
+Declaration* ParseDeclaration(Arena* arena, TokenList* list) {
+  Declaration* dec = arena_alloc(arena, sizeof(Declaration));
+  bool type_declared = false;
+  while (IsSpecifier(list->tokens[0].type)) {
+    Token token = DequeueToken(list);
+    if (token.type == tInt) {
+      if (type_declared) {
+        fprintf(stderr, "Multiple types declared\n");
+        exit(1);
+      }
+      type_declared = true;
+      continue;
+    }
+    if (dec->storage_class != STORAGE_CLASS_UNDEFINED) {
+      fprintf(stderr, "Invalid storage class\n");
+      exit(1);
+    }
+    switch (token.type) {
+      case tExtern:
+        dec->storage_class = EXTERN;
+        break;
+      case tStatic:
+        dec->storage_class = STATIC;
+        break;
+    }
+  }
+  if (!type_declared) {
+    fprintf(stderr, "No type declared for var\n");
     exit(1);
+  }
+  Token token = DequeueToken(list);
+  ExpectTokenType(token, tIdentifier);
+  dec->identifier = arena_alloc(arena, strlen(token.value) + 1);
+  strcpy(dec->identifier, token.value);
+  token = DequeueToken(list);
+  // No initialization
+  if (token.type == tSemicolin) {
+    dec->type = D_VARIABLE_DECL;
+    return dec;
+  }
+  if (token.type == tAssignment) {
+    dec->type = D_VARIABLE_DECL;
+    dec->init = ParseExp(arena, list, 0);
+    ExpectTokenType(DequeueToken(list), tSemicolin);
+    return dec;
   }
   dec->type = D_FUNCTION_DECL;
   UndoDequeue(list);
@@ -582,9 +641,9 @@ Declaration* ParseDeclaration(
 
 BlockItem* ParseBlockItem(Arena* arena, TokenList* list) {
   BlockItem* item = arena_alloc(arena, sizeof(BlockItem));
-  if (list->tokens[0].type == tInt) {
+  if (IsSpecifier(list->tokens[0].type)) {
     item->type = B_DECLARATION;
-    item->declaration = ParseDeclaration(arena, list, false);
+    item->declaration = ParseDeclaration(arena, list);
     return item;
   }
   item->type = B_STATEMENT;
@@ -595,40 +654,23 @@ BlockItem* ParseBlockItem(Arena* arena, TokenList* list) {
 Block* ParseBlock(Arena* arena, TokenList* list) {
   Block* block = arena_alloc(arena, sizeof(Block));
   block->list = arena_alloc(arena, sizeof(BlockItemList));
-  block->list->items = arena_alloc(arena, sizeof(BlockItem) * 10);
   // TODO: update to use a more proper allocation strategy...
   // arenas seeming a not great strategy... perhaps I can make it work though.
   // could even be lazy and just malloc and skip free.
   while (list->tokens[0].type != tCloseBrace) {
-    block->list->items[block->list->length++] = ParseBlockItem(arena, list);
+    LIST_APPEND(arena, block->list, ParseBlockItem(arena, list));
   }
   ExpectTokenType(DequeueToken(list), tCloseBrace);
   return block;
 }
 
-// Expect <function> ::= "int" <identifier> "(" "void" ")" "{" <statement> "}"
-Declaration* ParseFunction(Arena* arena, TokenList* list) {
-  Declaration* dec = arena_alloc(arena, sizeof(Declaration));
-  dec->type = D_FUNCTION_DECL;
-  Token token = DequeueToken(list);
-  ExpectTokenType(token, tInt);
-  token = DequeueToken(list);
-  ExpectTokenType(token, tIdentifier);
-  dec->identifier = arena_alloc(arena, strlen(token.value) + 1);
-  strcpy(dec->identifier, token.value);
-  dec->fun = ParseFunDecl(arena, list);
-  // TODO: unnecessary duping.
-  dec->fun->name = dec->identifier;
-  return dec;
-}
-
 Program* ParseTokens(Arena* arena, TokenList list) {
   Program* program = arena_alloc(arena, sizeof(program));
   int i;
-  program->function_declarations = arena_alloc(arena, sizeof(DeclList));
+  program->declarations = arena_alloc(arena, sizeof(DeclList));
   for (i = 0; list.tokens[0].type != tEof; ++i) {
     LIST_APPEND(
-        arena, program->function_declarations, ParseFunction(arena, &list));
+        arena, program->declarations, ParseDeclaration(arena, &list));
   }
   ExpectTokenType(DequeueToken(&list), tEof);
   return program;
