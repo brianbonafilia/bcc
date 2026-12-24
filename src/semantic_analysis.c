@@ -454,7 +454,7 @@ void AddStatementGotoLabels(IdentifierMap* m, Statement* s) {
         exit(1);
       }
       char* v = malloc(sizeof(char) * 50);
-      // To prevent name collisions with functions we will fiddle with the label
+      // To prevent name collisions with top_levels we will fiddle with the label
       // name. This is because function and labels can have the same name.
       IdentifierMapPut(m, s->goto_label->identifier,
           AssignGotoLabel(v, s->goto_label->identifier),

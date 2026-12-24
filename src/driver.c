@@ -82,7 +82,7 @@ void InternalCompile(char* file_name, Mode mode) {
   Token last_token = token_list.tokens[token_list.length - 1];
   if (last_token.type != tEof) {
     fprintf(stderr, "Failed to compile, got last token type %s and val %s",
-            TokenTypeStr(last_token.type), last_token.value);
+        TokenTypeStr(last_token.type), last_token.value);
     exit(2);
   }
   if (mode == LEX) {
@@ -104,7 +104,7 @@ void InternalCompile(char* file_name, Mode mode) {
     exit(0);
   }
   // Phase 4: IR GEN
-  TackyProgram* tacky_program = EmitTackyProgram(&arena, program);
+  TackyProgram* tacky_program = EmitTackyProgram(&arena, symbol_table, program);
   PrettyPrintTacky(tacky_program);
   if (mode == TACKY) {
     exit(0);
@@ -120,8 +120,8 @@ void InternalCompile(char* file_name, Mode mode) {
   WriteArmAssembly(arm_program, s_file);
 }
 
-void AssembleAndLink(char* file_name, const char* output_file,
-                     bool compile_only) {
+void AssembleAndLink(
+    char* file_name, const char* output_file, bool compile_only) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
   char* outfile;
@@ -156,7 +156,7 @@ void AssembleAndLink(char* file_name, const char* output_file,
 }
 
 void Compile(char* file_name, const char* output_file, Mode mode,
-             bool compile_only, bool assembly_only) {
+    bool compile_only, bool assembly_only) {
   Preprocess(file_name);
   ChangeFileExtension(file_name, PREPROCESSED_EXTENSION);
   InternalCompile(file_name, mode);

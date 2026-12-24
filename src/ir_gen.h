@@ -3,14 +3,15 @@
 
 /*
  * Intermediate Representation generation
- * 
- * TAC (three address code) 
- * 
+ *
+ * TAC (three address code)
+ *
  * Generally this is two source operands and a destination
- * 
+ *
  * AST definition
- *  program = (function_definition*)
- *  function_definition(identifier, identifier* params, instruction* body)
+ *  program = (top_level*)
+ *  top_level = function_definition(identifier, identifier* params, instruction* body)
+ *            | StaticVariable(identifier, bool global, int init)
  *  instruction = Return(val)
  *    | Unary(unary_operator, val src, val dst)
  *    | Binary(binary_operator, val left, val right, val dst)
@@ -29,14 +30,12 @@
 
 #include "arena.h"
 #include "parser.h"
+#include "semantic_analysis.h"
 
 typedef struct TackyInstruction TackyInstruction;
+typedef struct TackyTopLevel TackyTopLevel;
 
-typedef enum {
-  TACKY_NULL,
-  TACKY_CONST,
-  TACKY_VAR
-} TackyValType;
+typedef enum { TACKY_NULL, TACKY_CONST, TACKY_VAR } TackyValType;
 
 typedef enum {
   TACKY_COMPLEMENT,
@@ -67,14 +66,14 @@ typedef struct {
   TackyValType type;
   union {
     int const_val;
-    char identifier[32]; 
+    char identifier[32];
   };
 } TackyVal;
 
 typedef struct {
   TackyUnaryOp op;
   TackyVal src;
-  TackyVal dst;  
+  TackyVal dst;
 } TackyUnary;
 
 typedef char labelStr[20];
@@ -108,8 +107,35 @@ typedef struct {
   TackyVal dst;
 } TackyCopy;
 
-DECL_LIST(TackyValList, TackyVal);
+typedef struct {
+  char* identifier;
+  bool global;
+  int init;
+} TackyStaticVariable;
+
+typedef enum {
+  TOP_LEVEL_FUNC,
+  TOP_LEVEL_VAR,
+} TopLevelType;
+
 DECL_LIST(TackyInstructionList, TackyInstruction);
+
+typedef struct {
+  TackyInstructionList* instructions;
+  char* identifier;
+  bool global;
+  ParamList* params;
+} TackyFunction;
+
+struct TackyTopLevel {
+  TopLevelType type;
+  union {
+    TackyFunction* fun;
+    TackyStaticVariable stat_var;
+  };
+};
+
+DECL_LIST(TackyValList, TackyVal);
 
 typedef struct {
   char* identifier;
@@ -117,11 +143,7 @@ typedef struct {
   TackyVal dst;
 } TackyFunCall;
 
-typedef struct {
-  TackyInstructionList* instructions;
-  char* identifier;
-  ParamList* params;
-} TackyFunction;
+DECL_LIST(TackyTopLevelList, TackyTopLevel);
 
 struct TackyInstruction {
   TackyInstrType type;
@@ -136,12 +158,10 @@ struct TackyInstruction {
   };
 };
 
-DECL_LIST(TackyFunctionList, TackyFunction*);
-
 typedef struct {
-  TackyFunctionList* functions;
+  TackyTopLevelList* top_levels;
 } TackyProgram;
 
-TackyProgram* EmitTackyProgram(Arena* arena, Program* program);
+TackyProgram* EmitTackyProgram(Arena* arena, SymbolTable* t, Program* program);
 
-#endif // BCC_SRC_IR_GEN_H
+#endif  // BCC_SRC_IR_GEN_H

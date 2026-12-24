@@ -388,8 +388,10 @@ void PrintTackyFunction(TackyFunction* tf, int padding) {
 void PrettyPrintTacky(TackyProgram* tacky_program) {
   printf("Program(\n");
   printf("  Function(\n");
-  for (int i = 0; i < tacky_program->functions->length; ++i) {
-    PrintTackyFunction(tacky_program->functions->items[i], 4);
+  for (int i = 0; i < tacky_program->top_levels->length; ++i) {
+    if (tacky_program->top_levels->items[i].type == TOP_LEVEL_FUNC) {
+      PrintTackyFunction(tacky_program->top_levels->items[i].fun, 4);
+    }
   }
   printf("  )\n)\n");
 }

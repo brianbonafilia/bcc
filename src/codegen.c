@@ -370,9 +370,15 @@ ArmFunction* ToArmFunctionFromTacky(Arena* arena, TackyFunction* tacky_fun) {
 ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program) {
   ArmProgram* arm_program = arena_alloc(arena, sizeof(ArmProgram));
   arm_program->functions = arena_alloc(arena, sizeof(ArmFunctionList));
-  for (int i = 0; i < tacky_program->functions->length; ++i) {
-    LIST_APPEND(arena, arm_program->functions,
-        ToArmFunctionFromTacky(arena, tacky_program->functions->items[i]));
+  for (int i = 0; i < tacky_program->top_levels->length; ++i) {
+    switch (tacky_program->top_levels->items[i].type) {
+      case TOP_LEVEL_FUNC:
+        LIST_APPEND(arena, arm_program->functions,
+            ToArmFunctionFromTacky(
+                arena, tacky_program->top_levels->items[i].fun));
+        break;
+      case TOP_LEVEL_VAR:;
+    }
   }
   return arm_program;
 }
