@@ -101,7 +101,7 @@ IdentifierMap* CopyIdentifierMap(IdentifierMap* m) {
       copy->identifier_map[i] = (IdentifierKeyVal){
           .key = m->identifier_map[i].key,
           .val = m->identifier_map[i].val,
-          .from_current_block = false,
+          .from_current_scope = false,
           .has_external_linkage = m->identifier_map[i].has_external_linkage};
     }
   }
@@ -152,8 +152,7 @@ void IdentifierMapResize(IdentifierMap* m) {
   for (int i = 0; i < m->capacity >> 1; ++i) {
     if (temp_list[i].key != NULL) {
       IdentifierMapPut(m, temp_list[i].key, temp_list[i].val,
-                       temp_list[i].from_current_block,
-                       temp_list[i].has_external_linkage);
+          temp_list[i].from_current_scope, temp_list[i].has_external_linkage);
     }
   }
   free(temp_list);
@@ -161,7 +160,7 @@ void IdentifierMapResize(IdentifierMap* m) {
 }
 
 void IdentifierMapPut(IdentifierMap* m, char* key, char* val, bool from_block,
-                      bool has_ext_linkage) {
+    bool has_ext_linkage) {
   if (m->size / (double)m->capacity > m->load_factor) {
     IdentifierMapResize(m);
   }
@@ -172,13 +171,15 @@ void IdentifierMapPut(IdentifierMap* m, char* key, char* val, bool from_block,
   while (m->identifier_map[i].key != NULL) {
     if (strcmp(m->identifier_map[i].key, key) == 0) {
       m->identifier_map[i].val = val;
+      m->identifier_map[i].from_current_scope = from_block;
+      m->identifier_map[i].has_external_linkage = has_ext_linkage;
       return;
     }
     i = (i + 1) & (m->capacity - 1);
   }
   m->identifier_map[i].key = key;
   m->identifier_map[i].val = val;
-  m->identifier_map[i].from_current_block = from_block;
+  m->identifier_map[i].from_current_scope = from_block;
   m->identifier_map[i].has_external_linkage = has_ext_linkage;
   m->size++;
 }
@@ -203,18 +204,27 @@ char* AssignCaseLabel(char* dst) {
   return dst;
 }
 
-void ResolveVariableDeclaration(IdentifierMap* m, Declaration* dec) {
+void ResolveLocalVariableDeclaration(IdentifierMap* m, Declaration* dec) {
   IdentifierKeyVal* v = IdentifierMapGet(m, dec->identifier);
-  if (v == NULL || !v->from_current_block) {
-    // TODO: something better here.
-    v = malloc(sizeof(IdentifierKeyVal));
-    v->val = malloc(sizeof(char) * 50);
-    IdentifierMapPut(m, dec->identifier, AssignName(v->val, dec->identifier),
-                     /*from_block=*/true, /*has_ext_linkage=*/false);
-  } else {
-    fprintf(stderr, "Redefining variable: %s", dec->identifier);
-    exit(2);
+  if (v != NULL) {
+    if (v->from_current_scope &&
+        !(v->has_external_linkage && dec->storage_class == EXTERN)) {
+      fprintf(stderr, "Redefining variable: %s", dec->identifier);
+      exit(2);
+    }
   }
+  if (dec->storage_class == EXTERN) {
+    IdentifierMapPut(m, dec->identifier, dec->identifier, /*from_block=*/true,
+        /*has_ext_linkage=*/true);
+    return;
+  }
+
+  // TODO: something better here.
+  v = malloc(sizeof(IdentifierKeyVal));
+  v->val = malloc(50);
+  IdentifierMapPut(m, dec->identifier, AssignName(v->val, dec->identifier),
+      /*from_block=*/true, /*has_ext_linkage=*/false);
+
   if (dec->init != NULL) {
     ResolveExp(m, dec->init);
   }
@@ -223,10 +233,10 @@ void ResolveVariableDeclaration(IdentifierMap* m, Declaration* dec) {
 
 char* ResolveParam(IdentifierMap* m, char* param) {
   IdentifierKeyVal* v = IdentifierMapGet(m, param);
-  if (v == NULL || !v->from_current_block) {
+  if (v == NULL || !v->from_current_scope) {
     char* val = malloc(sizeof(char) * 50);
     IdentifierMapPut(m, param, AssignName(val, param),
-                     /*from_block=*/true, /*has_ext_linkage=*/false);
+        /*from_block=*/true, /*has_ext_linkage=*/false);
     return val;
   }
   fprintf(stderr, "Redefining variable: %s", param);
@@ -235,13 +245,13 @@ char* ResolveParam(IdentifierMap* m, char* param) {
 
 void ResolveFunctionDeclaration(IdentifierMap* m, Declaration* dec) {
   IdentifierKeyVal* v = IdentifierMapGet(m, dec->fun->name);
-  if (v != NULL && v->from_current_block && !v->has_external_linkage) {
+  if (v != NULL && v->from_current_scope && !v->has_external_linkage) {
     fprintf(stderr, "Duplicate declaration\n");
     exit(1);
   }
 
   IdentifierMapPut(m, dec->fun->name, dec->fun->name, /*from_block=*/true,
-                   /*has_ext_linkage*/ true);
+      /*has_ext_linkage*/ true);
 
   IdentifierMap* inner_map = CopyIdentifierMap(m);
   for (int i = 0; i < dec->fun->params->length; ++i) {
@@ -254,13 +264,24 @@ void ResolveFunctionDeclaration(IdentifierMap* m, Declaration* dec) {
   FreeMap(inner_map);
 }
 
-void ResolveDeclaration(IdentifierMap* m, Declaration* dec) {
+void ResolveFileDeclaration(IdentifierMap* m, Declaration* dec) {
   switch (dec->type) {
     case D_VARIABLE_DECL:
-      ResolveVariableDeclaration(m, dec);
+      IdentifierMapPut(m, dec->identifier, dec->identifier, true, true);
       return;
     case D_FUNCTION_DECL:
-      if (dec->fun->body != NULL) {
+      ResolveFunctionDeclaration(m, dec);
+      return;
+  }
+}
+
+void ResolveBlockDeclaration(IdentifierMap* m, Declaration* dec) {
+  switch (dec->type) {
+    case D_VARIABLE_DECL:
+      ResolveLocalVariableDeclaration(m, dec);
+      return;
+    case D_FUNCTION_DECL:
+      if (dec->fun->body != NULL || dec->storage_class == STATIC) {
         fprintf(stderr, "local function declarations should not be defined\n");
         exit(1);
       }
@@ -281,7 +302,7 @@ void ResolveMaybeExp(IdentifierMap* m, Exp* e) {
 
 void ResolveForInit(IdentifierMap* m, ForInit* init) {
   if (init->type == FI_DECLARATION) {
-    return ResolveDeclaration(m, init->dec);
+    return ResolveBlockDeclaration(m, init->dec);
   }
   return ResolveMaybeExp(m, init->exp);
 }
@@ -429,15 +450,15 @@ void AddStatementGotoLabels(IdentifierMap* m, Statement* s) {
       IdentifierKeyVal* got = IdentifierMapGet(m, s->goto_label->identifier);
       if (got != NULL) {
         fprintf(stderr, "repeated goto label in the same function: %s\n",
-                s->goto_label->identifier);
+            s->goto_label->identifier);
         exit(1);
       }
       char* v = malloc(sizeof(char) * 50);
       // To prevent name collisions with functions we will fiddle with the label
       // name. This is because function and labels can have the same name.
       IdentifierMapPut(m, s->goto_label->identifier,
-                       AssignGotoLabel(v, s->goto_label->identifier),
-                       /* unused values*/ true, true);
+          AssignGotoLabel(v, s->goto_label->identifier),
+          /* unused values*/ true, true);
       s->goto_label->identifier = v;
       AddStatementGotoLabels(m, s->goto_label->statement);
       break;
@@ -517,15 +538,22 @@ void CheckBlockGotoLabels(IdentifierMap* map, Block* block) {
   }
 }
 
-void ValidateGotoLabels(Function* f) {
-  IdentifierMap* map = MakeIdentifierMap();
+void ValidateFunctionGotoLables(Function* f) {
+  IdentifierMap* m = MakeIdentifierMap();
   // check for duplicate labels
   if (f->body == NULL) {
     return;
   }
-  AddBlockGotoLabels(map, f->body);
+  AddBlockGotoLabels(m, f->body);
   // validate that goto jumps are to existing labels.
-  CheckBlockGotoLabels(map, f->body);
+  CheckBlockGotoLabels(m, f->body);
+}
+
+void ValidateGotoLabels(Declaration* dec) {
+  switch (dec->type) {
+    case D_FUNCTION_DECL:
+      ValidateFunctionGotoLables(dec->fun);
+  }
 }
 
 void ResolveBlock(IdentifierMap* map, Block* block) {
@@ -533,7 +561,7 @@ void ResolveBlock(IdentifierMap* map, Block* block) {
     BlockItem* item = block->list->items[i];
     switch (item->type) {
       case B_DECLARATION:
-        ResolveDeclaration(map, item->declaration);
+        ResolveBlockDeclaration(map, item->declaration);
         break;
       case B_STATEMENT:
         ResolveStatement(map, item->statement);
@@ -543,14 +571,14 @@ void ResolveBlock(IdentifierMap* map, Block* block) {
 }
 
 void ResolveIdentifiers(Declaration* d, IdentifierMap* m) {
-  ResolveFunctionDeclaration(m, d);
+  ResolveFileDeclaration(m, d);
 }
 
 void AnalyzeSemantics(Program* program) {
   IdentifierMap* map = MakeIdentifierMap();
   for (int i = 0; i < program->declarations->length; ++i) {
     ResolveIdentifiers(program->declarations->items[i], map);
-    ValidateGotoLabels(program->declarations->items[i]->fun);
+    ValidateGotoLabels(program->declarations->items[i]);
   }
 }
 
@@ -612,8 +640,8 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
     case S_IF:
       LabelStatement(s->if_statement->statement, continue_label, break_label);
       if (s->if_statement->has_else) {
-        LabelStatement(s->if_statement->else_statement, continue_label,
-                       break_label);
+        LabelStatement(
+            s->if_statement->else_statement, continue_label, break_label);
       }
       return;
     case S_BLOCK:
@@ -628,8 +656,8 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
 void LabelBlock(Block* block, char* continue_label, char* break_label) {
   for (int i = 0; i < block->list->length; ++i) {
     if (block->list->items[i]->type == B_STATEMENT) {
-      LabelStatement(block->list->items[i]->statement, continue_label,
-                     break_label);
+      LabelStatement(
+          block->list->items[i]->statement, continue_label, break_label);
     }
   }
 }
@@ -682,9 +710,9 @@ void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
         exit(1);
       }
       s->s_default->identifier = malloc(50);
-      AddCase(curr->cases,
-              (Case){.is_default = true,
-                     .label = AssignCaseLabel(s->s_default->identifier)});
+      AddCase(
+          curr->cases, (Case){.is_default = true,
+                           .label = AssignCaseLabel(s->s_default->identifier)});
       GatherSwitchCaseFromStatement(s->s_default->statement, curr);
       return;
     case S_CASE:
@@ -699,9 +727,9 @@ void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
         exit(1);
       }
       s->s_case->identifier = malloc(50);
-      AddCase(curr->cases,
-              (Case){.val = s->s_case->cond->const_val,
-                     .label = AssignCaseLabel(s->s_case->identifier)});
+      AddCase(
+          curr->cases, (Case){.val = s->s_case->cond->const_val,
+                           .label = AssignCaseLabel(s->s_case->identifier)});
       GatherSwitchCaseFromStatement(s->s_case->statement, curr);
       return;
     case S_SWITCH: {
@@ -741,11 +769,12 @@ void GatherSwitchCases(Block* block, SwitchStatement* curr) {
 
 void AddLoopLabeling(Program* program) {
   for (int i = 0; i < program->declarations->length; ++i) {
+    if (program->declarations->items[i]->type == D_VARIABLE_DECL) {
+      continue;
+    }
     if (program->declarations->items[i]->fun->body != NULL) {
-      LabelBlock(program->declarations->items[i]->fun->body, NULL,
-                 NULL);
-      GatherSwitchCases(program->declarations->items[i]->fun->body,
-                        NULL);
+      LabelBlock(program->declarations->items[i]->fun->body, NULL, NULL);
+      GatherSwitchCases(program->declarations->items[i]->fun->body, NULL);
     }
   }
 }
@@ -808,11 +837,110 @@ void TypeCheckMaybeExp(Exp* e, SymbolTable* t) {
   TypeCheckExp(e, t);
 }
 
-void TypeCheckVarDecl(Declaration* dec, SymbolTable* t) {
-  SymbolTablePut(t, (SymbolKeyVal){.key = dec->identifier,
-                                   .type = (Type){.s_type = S_INT}});
-  if (dec->init != NULL) {
-    TypeCheckExp(dec->init, t);
+void TypeCheckFileScopeVariableDeclaration(Declaration* dec, SymbolTable* t) {
+  InitValue init_v;
+  if (dec->init == NULL) {
+    if (dec->storage_class == EXTERN) {
+      init_v.type = INIT_NO_VALUE;
+    } else {
+      init_v.type = INIT_TENTATIVE;
+    }
+  } else if (dec->init->type == eConst) {
+    init_v = (InitValue){.type = INIT_WITH_VALUE, .val = dec->init->const_val};
+  } else {
+    fprintf(stderr, "Non-const initializer for a file-scope variable\n");
+    exit(1);
+  }
+
+  bool global = dec->storage_class != STATIC;
+  SymbolKeyVal* v = SymbolTableGet(t, dec->identifier);
+  if (v != NULL) {
+    if (v->type.s_type != S_INT) {
+      fprintf(stderr, "Function redeclared as a int\n");
+      exit(1);
+    }
+    // Extern takes the previous declaration type for file scope vars.
+    if (dec->storage_class == EXTERN) {
+      global = v->attrs.static_attr.global;
+    } else if (v->attrs.static_attr.global != global) {
+      fprintf(stderr, "Conflicting file scope variable linage\n");
+      exit(1);
+    }
+
+    if (v->attrs.static_attr.init.type == INIT_WITH_VALUE) {
+      if (init_v.type == INIT_WITH_VALUE) {
+        fprintf(stderr, "Conflicting file scope variable definitions\n");
+        exit(1);
+      } else {
+        init_v = v->attrs.static_attr.init;
+      }
+    } else if (init_v.type != INIT_WITH_VALUE &&
+               v->attrs.static_attr.init.type == INIT_TENTATIVE) {
+      init_v.type = INIT_TENTATIVE;
+    }
+  }
+  IdentifierAttrs attrs = {
+      .static_attr = (StaticAttr){.init = init_v, .global = global}};
+  SymbolTablePut(t, (SymbolKeyVal){
+                        .key = dec->identifier,
+                        .type = {.s_type = S_INT},
+                        .attrs = attrs,
+                    });
+}
+
+void TypeCheckLocalVarDecl(Declaration* dec, SymbolTable* t) {
+  SymbolKeyVal* v = SymbolTableGet(t, dec->identifier);
+  if (dec->storage_class == EXTERN) {
+    if (dec->init != NULL) {
+      fprintf(stderr, "Initialization on local extern variable: %s\n",
+          dec->identifier);
+      exit(1);
+    }
+    if (v != NULL && v->type.s_type != S_INT) {
+      fprintf(
+          stderr, "Function %s redeclared as a variable\n", dec->identifier);
+      exit(1);
+    }
+    if (v == NULL) {
+      SymbolTablePut(t, (SymbolKeyVal){.key = dec->identifier,
+                            .type =
+                                (Type){
+                                    .s_type = S_INT,
+                                },
+                            .attrs = {.type = ATTR_STATIC,
+                                .static_attr = (StaticAttr){
+                                    .init = INIT_NO_VALUE, .global = true}}});
+    }
+  } else if (dec->storage_class == STATIC) {
+    InitValue init;
+    if (dec->init == NULL) {
+      init.val = 0;
+    } else if (dec->init->type == eConst) {
+      init.val = dec->init->const_val;
+    } else {
+      fprintf(stderr, "Static variable %s initialized with no constant value\n",
+          dec->identifier);
+      exit(1);
+    }
+    SymbolTablePut(t, (SymbolKeyVal){.key = dec->identifier,
+                          .type =
+                              {
+                                  .s_type = S_INT,
+                              },
+                          .attrs = {.type = ATTR_STATIC,
+                              .static_attr = (StaticAttr){
+                                  .init = init,
+                                  .global = false,
+                              }}});
+  } else {
+    SymbolTablePut(t, (SymbolKeyVal){.key = dec->identifier,
+                          .type = (Type){.s_type = S_INT},
+                          .attrs = {
+                              .type = ATTR_LOCAL,
+                          }});
+    if (dec->init != NULL) {
+      TypeCheckExp(dec->init, t);
+    }
   }
 };
 
@@ -820,32 +948,49 @@ void TypeCheckFunDecl(Declaration* dec, SymbolTable* t) {
   FunctionSymbol f = {.num_params = dec->fun->params->length};
   bool has_body = dec->fun->body != NULL;
   bool already_defined = false;
+  bool global = dec->storage_class != STATIC;
 
   SymbolKeyVal* v = SymbolTableGet(t, dec->fun->name);
   if (v != NULL) {
-    if (v->type.fun.num_params != f.num_params) {
-      fprintf(stderr, "Incompatible function declaration of %s\n",
-              dec->fun->name);
+    if (v->type.s_type != S_FUN || v->type.fun.num_params != f.num_params) {
+      fprintf(
+          stderr, "Incompatible function declaration of %s\n", dec->fun->name);
       exit(1);
     }
     already_defined = v->type.fun.is_defined;
     if (already_defined && has_body) {
       fprintf(stderr, "Function \"%s\" is defined multiple times\n",
-              dec->fun->name);
+          dec->fun->name);
       exit(1);
     }
+
+    if (v->attrs.fun_attr.global && dec->storage_class == STATIC) {
+      fprintf(stderr,
+          "Static function declaration follows non-static declaration %s\n",
+          dec->identifier);
+      exit(1);
+    }
+    global = v->attrs.fun_attr.global;
   }
   f.is_defined = already_defined || has_body;
-  SymbolTablePut(t, (SymbolKeyVal){.key = dec->fun->name,
-                                   .type = (Type){
-                                       .fun = f,
-                                       .s_type = S_FUN,
-                                   }});
+  IdentifierAttrs attrs = {.fun_attr = (FunAttr){
+                               .global = global,
+                               .defined = f.is_defined,
+                           }};
+  SymbolTablePut(t, (SymbolKeyVal){
+                        .key = dec->fun->name,
+                        .type =
+                            (Type){
+                                .fun = f,
+                                .s_type = S_FUN,
+                            },
+                        .attrs = attrs,
+                    });
 
   if (has_body) {
     for (int i = 0; i < dec->fun->params->length; ++i) {
       SymbolTablePut(t, (SymbolKeyVal){.key = dec->fun->params->items[i],
-                                       .type = {.s_type = S_INT}});
+                            .type = {.s_type = S_INT}});
     }
     TypeCheckBlock(dec->fun->body, t);
   }
@@ -882,6 +1027,12 @@ void TypeCheckStatement(Statement* s, SymbolTable* t) {
       }
       break;
     case S_FOR:
+      if (s->s_for->for_init->type == FI_DECLARATION &&
+          s->s_for->for_init->dec->storage_class != STORAGE_CLASS_UNDEFINED) {
+        fprintf(stderr,
+            "For loop initializer cannot use storage class specifier\n");
+        exit(1);
+      }
       TypeCheckForInit(s->s_for->for_init, t);
       TypeCheckMaybeExp(s->s_for->cond, t);
       TypeCheckMaybeExp(s->s_for->post, t);
@@ -909,7 +1060,7 @@ void TypeCheckStatement(Statement* s, SymbolTable* t) {
 void TypeCheckDeclaration(Declaration* dec, SymbolTable* t) {
   switch (dec->type) {
     case D_VARIABLE_DECL:
-      TypeCheckVarDecl(dec, t);
+      TypeCheckLocalVarDecl(dec, t);
       break;
     case D_FUNCTION_DECL:
       TypeCheckFunDecl(dec, t);
@@ -933,6 +1084,14 @@ void TypeCheckBlock(Block* b, SymbolTable* t) {
 SymbolTable* TypeCheckProgram(Program* program) {
   SymbolTable* t = MakeSymbolTable();
   for (int i = 0; i < program->declarations->length; ++i) {
-    TypeCheckFunDecl(program->declarations->items[i], t);
+    switch (program->declarations->items[i]->type) {
+      case D_FUNCTION_DECL:
+        TypeCheckFunDecl(program->declarations->items[i], t);
+        break;
+      case D_VARIABLE_DECL:
+        TypeCheckFileScopeVariableDeclaration(
+            program->declarations->items[i], t);
+        break;
+    }
   }
 }

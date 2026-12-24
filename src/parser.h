@@ -345,7 +345,7 @@ struct Declaration {
 typedef struct {
   BlockItem** items;
   int length;
-  int capacity
+  int capacity;
 } BlockItemList;
 
 struct Function {
