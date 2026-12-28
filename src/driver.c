@@ -113,7 +113,10 @@ void InternalCompile(char* file_name, Mode mode) {
   // Phase 4: Assembly Generation
   ArmProgram* arm_program = TranslateTacky(&arena, tacky_program);
   PrettyPrintAssemblyAST(arm_program);
-  InstructionFixUp(&arena, arm_program);
+  InstructionFixUp(&arena, symbol_table, arm_program);
+  if (mode == CODEGEN) {
+    exit(0);
+  }
   PrettyPrintAssemblyAST(arm_program);
   char* s_file = strdup(file_name);
   ChangeFileExtension(s_file, ASSEMBLY_EXTENSION);

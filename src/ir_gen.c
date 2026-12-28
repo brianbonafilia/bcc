@@ -638,7 +638,7 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
 }
 
 void EmitTackyDeclaration(Arena* a, Declaration* d, TackyFunction* tf) {
-  if (d->type == D_FUNCTION_DECL || d->init == NULL) {
+  if (d->type == D_FUNCTION_DECL || d->init == NULL || d->storage_class == STATIC) {
     return;
   }
   TackyVal v = EmitTacky(a, d->init, tf);
@@ -704,7 +704,9 @@ void AddSymbolsToTacky(Arena* a, SymbolTable* st, TackyTopLevelList* t) {
       LIST_APPEND(a, t,
           ((TackyTopLevel){
               .type = TOP_LEVEL_VAR,
-              .stat_var = (TackyStaticVariable){.init = val},
+              .stat_var =
+                  (TackyStaticVariable){
+                      .init = val, .global = sa.global, .identifier = kv.key},
 
           }));
     }
@@ -719,6 +721,8 @@ TackyProgram* EmitTackyProgram(Arena* arena, SymbolTable* t, Program* program) {
     if (d->type == D_FUNCTION_DECL && d->fun->body != NULL) {
       TackyFunction* f =
           EmitTackyFunction(arena, program->declarations->items[i]->fun);
+      SymbolKeyVal* kv = SymbolTableGet(t, f->identifier);
+      f->global = kv->attrs.fun_attr.global;
       LIST_APPEND(arena, pgrm->top_levels,
           ((TackyTopLevel){
               .fun = f,

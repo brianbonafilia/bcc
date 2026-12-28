@@ -1,7 +1,8 @@
 /**
  * Assembly AST
  * program = Program(function_definition)
- * function_definition = Function(identifier_name, instruction* instructions)
+ * top_level = Function(identifier_name, bool global, instruction* instructions)
+ *           | StaticVariable(identifier name, bool global, int init)
  * instruction = Mov(operand src, operand dst)
  *              | Unary(unary_operator, operand)
  *              | AllocateStack(int)
@@ -24,8 +25,8 @@ typedef enum {
   STR,
   // load from mem to register
   LDR,
-  STP, // Store pair
-  LDP, // Load pair
+  STP,  // Store pair
+  LDP,  // Load pair
   PROLOGUE,
   EPILOGUE,
   RET,
@@ -55,17 +56,24 @@ typedef enum {
   W11,
   W12,
   W13,
-  X29, // base pointer
-  X30, // link register
+  X16,  // scratch register for data reads.
+  X29,  // base pointer
+  X30,  // link register
   SP
 } Register;
 
-typedef enum { REGISTER, IMM, PSEUDO, MEM } OperandType;
+typedef enum { REGISTER, IMM, PSEUDO, MEM, DATA } OperandType;
+
+typedef enum { OFFSET_UNDEFINED, OFFSET_PAGE, OFFSET_INT} OffsetType;
 
 // Represent memory access for now as register plus offset.
 typedef struct {
   Register base;
-  int offset;
+  OffsetType offset_type;
+  union {
+    int offset;
+    char* identifier;
+  };
 } Mem;
 
 typedef struct {
@@ -74,7 +82,7 @@ typedef struct {
     // immediate value
     int imm;
     // variable name, 31 char max as per C lang.
-    char identifier[32];
+    char* identifier;
     // use a register and base to represent a memory addr.
     Mem mem;
     // self explanatory :)
@@ -188,23 +196,43 @@ typedef struct {
   };
 } Instruction;
 
-DECL_LIST(InstructionList,Instruction);
+DECL_LIST(InstructionList, Instruction);
 
 typedef struct {
   char* name;
+  bool global;
   InstructionList* instructions;
 } ArmFunction;
 
-DECL_LIST(ArmFunctionList, ArmFunction*);
+typedef struct {
+  char* identifier;
+  bool global;
+  int init;
+} ArmStaticVar;
+
+typedef enum {
+  ARM_FUNC_DEF,
+  ARM_STATIC_VAR_DEF,
+} ArmTopLevelType;
 
 typedef struct {
-  ArmFunctionList* functions;
+  ArmTopLevelType type;
+  union {
+    ArmFunction* fun;
+    ArmStaticVar* static_var;
+  };
+} ArmTopLevelDef;
+
+DECL_LIST(ArmTopLevelList, ArmTopLevelDef*);
+
+typedef struct {
+  ArmTopLevelList* top_level_list
 } ArmProgram;
 
 ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program);
 // returns number of local variables.
-int ReplacePseudoRegisters(Arena* scratch, ArmFunction* fun);
-void InstructionFixUp(Arena* arena, ArmProgram* tacky_program);
+int ReplacePseudoRegisters(Arena* scratch, SymbolTable* st, ArmFunction* fun);
+void InstructionFixUp(Arena* arena, SymbolTable* st, ArmProgram* program);
 void WriteArmAssembly(ArmProgram* program, char* s_file);
 char* GetCcStr(ArmCC cc);
 char* GetRegisterStr(Register reg);

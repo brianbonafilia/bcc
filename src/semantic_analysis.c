@@ -880,7 +880,7 @@ void TypeCheckFileScopeVariableDeclaration(Declaration* dec, SymbolTable* t) {
     }
   }
   IdentifierAttrs attrs = {
-      .static_attr = (StaticAttr){.init = init_v, .global = global}};
+      .type = ATTR_STATIC, .static_attr = (StaticAttr){.init = init_v, .global = global}};
   SymbolTablePut(t, (SymbolKeyVal){
                         .key = dec->identifier,
                         .type = {.s_type = S_INT},
@@ -916,6 +916,7 @@ void TypeCheckLocalVarDecl(Declaration* dec, SymbolTable* t) {
     if (dec->init == NULL) {
       init.val = 0;
     } else if (dec->init->type == eConst) {
+      init.type = INIT_WITH_VALUE;
       init.val = dec->init->const_val;
     } else {
       fprintf(stderr, "Static variable %s initialized with no constant value\n",
@@ -1008,6 +1009,7 @@ void TypeCheckStatement(Statement* s, SymbolTable* t) {
   switch (s->type) {
     case S_SWITCH:
       TypeCheckExp(s->s_switch->cond, t);
+      TypeCheckStatement(s->s_switch->body, t);
       break;
     case S_CASE:
       TypeCheckExp(s->s_case->cond, t);
@@ -1094,4 +1096,5 @@ SymbolTable* TypeCheckProgram(Program* program) {
         break;
     }
   }
+  return t;
 }

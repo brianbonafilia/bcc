@@ -566,10 +566,14 @@ void PrintArmFunc(ArmFunction* f, int padding) {
 }
 
 void PrettyPrintAssemblyAST(ArmProgram* arm_program) {
-  printf("ArmProgram(\n");
-  printf("  Function(\n");
-  for (int i = 0; i < arm_program->functions->length; ++i) {
-    PrintArmFunc(arm_program->functions->items[i], 4);
+  for (int i = 0; i < arm_program->top_level_list->length; ++i) {
+    switch (arm_program->top_level_list->items[i]->type) {
+      case ARM_FUNC_DEF:
+        printf("ArmProgram(\n");
+        printf("  Function(\n");
+        PrintArmFunc(arm_program->top_level_list->items[i]->fun, 4);
+        break;
+    }
   }
   printf("  )\n)\n");
 }
