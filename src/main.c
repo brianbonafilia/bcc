@@ -24,6 +24,7 @@ int main(int argc, char** argv) {
   Mode mode = FULL;
   bool compile_only = false;
   bool assembly_only = false;
+  bool elf = false;
   const char* output_file = NULL;
   char* input_file = NULL;
 
@@ -37,8 +38,10 @@ int main(int argc, char** argv) {
       assembly_only = true;
     } else if (strcmp(opt, "-o") == 0) {
       output_file = argv[1 + ++i];
+    } else if (strcmp(opt, "--elf") == 0) {
+      elf = true;
     } else if (strcmp(opt, "--lex") == 0) {
-      mode = LEX;
+        mode = LEX;
     } else if (strcmp(opt, "--parse") == 0) {
       mode = PARSE;
     } else if (strcmp(opt, "--validate") == 0) {
@@ -58,6 +61,6 @@ int main(int argc, char** argv) {
     exit(1);
   }
 
-  Compile(input_file, output_file, mode, compile_only, assembly_only);
+  Compile(input_file, output_file, mode, compile_only, assembly_only, elf);
   return 0;
 }

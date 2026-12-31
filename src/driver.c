@@ -74,8 +74,7 @@ void CleanTemporaryFiles(char* file_name) {
   remove(file_name);
 }
 
-// Replace with actual compiler implementation eventually
-void InternalCompile(char* file_name, Mode mode) {
+void InternalCompile(char* file_name, Mode mode, bool elf) {
   FILE* fp = fopen(file_name, "r");
   // Phase 1: Lexing
   TokenList token_list = Lex(fp);
@@ -105,22 +104,21 @@ void InternalCompile(char* file_name, Mode mode) {
   }
   // Phase 4: IR GEN
   TackyProgram* tacky_program = EmitTackyProgram(&arena, symbol_table, program);
-  PrettyPrintTacky(tacky_program);
   if (mode == TACKY) {
+    PrettyPrintTacky(tacky_program);
     exit(0);
   }
 
   // Phase 4: Assembly Generation
   ArmProgram* arm_program = TranslateTacky(&arena, tacky_program);
-  PrettyPrintAssemblyAST(arm_program);
   InstructionFixUp(&arena, symbol_table, arm_program);
   if (mode == CODEGEN) {
+    PrettyPrintAssemblyAST(arm_program);
     exit(0);
   }
-  PrettyPrintAssemblyAST(arm_program);
   char* s_file = strdup(file_name);
   ChangeFileExtension(s_file, ASSEMBLY_EXTENSION);
-  WriteArmAssembly(arm_program, s_file);
+  WriteArmAssembly(arm_program, s_file, elf);
 }
 
 void AssembleAndLink(
@@ -159,10 +157,10 @@ void AssembleAndLink(
 }
 
 void Compile(char* file_name, const char* output_file, Mode mode,
-    bool compile_only, bool assembly_only) {
+    bool compile_only, bool assembly_only, bool elf) {
   Preprocess(file_name);
   ChangeFileExtension(file_name, PREPROCESSED_EXTENSION);
-  InternalCompile(file_name, mode);
+  InternalCompile(file_name, mode, elf);
   ChangeFileExtension(file_name, ASSEMBLY_EXTENSION);
   if (assembly_only) {
     return;

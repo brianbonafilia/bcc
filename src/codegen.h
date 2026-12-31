@@ -226,14 +226,14 @@ typedef struct {
 DECL_LIST(ArmTopLevelList, ArmTopLevelDef*);
 
 typedef struct {
-  ArmTopLevelList* top_level_list
+  ArmTopLevelList* top_level_list;
 } ArmProgram;
 
 ArmProgram* TranslateTacky(Arena* arena, TackyProgram* tacky_program);
 // returns number of local variables.
 int ReplacePseudoRegisters(Arena* scratch, SymbolTable* st, ArmFunction* fun);
 void InstructionFixUp(Arena* arena, SymbolTable* st, ArmProgram* program);
-void WriteArmAssembly(ArmProgram* program, char* s_file);
+void WriteArmAssembly(ArmProgram* program, char* s_file, bool elf);
 char* GetCcStr(ArmCC cc);
 char* GetRegisterStr(Register reg);
 char* ToUnaryOpStr(UnaryOperator op);

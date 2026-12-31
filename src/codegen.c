@@ -633,7 +633,7 @@ void WriteRegister(Register reg, FILE* asm_f) {
   }
 }
 
-void WriteOperand(Operand op, FILE* asm_f) {
+void WriteOperand(Operand op, FILE* asm_f, bool elf) {
   switch (op.type) {
     case REGISTER:
       WriteRegister(op.reg, asm_f);
@@ -650,6 +650,10 @@ void WriteOperand(Operand op, FILE* asm_f) {
           fprintf(asm_f, ", #%d]", op.mem.offset);
           return;
         case OFFSET_PAGE:
+          if (elf) {
+            fprintf(asm_f, ", :lo12:_%s]", op.mem.identifier);
+            return;
+          }
           fprintf(asm_f, ", _%s@PAGEOFF]", op.mem.identifier);
           return;
         default:
@@ -659,10 +663,10 @@ void WriteOperand(Operand op, FILE* asm_f) {
   }
 }
 
-void WriteTwoOperands(Operand op1, Operand op2, FILE* f) {
-  WriteOperand(op2, f);
+void WriteTwoOperands(Operand op1, Operand op2, FILE* f, bool elf) {
+  WriteOperand(op2, f, elf);
   fprintf(f, ",    ");
-  WriteOperand(op1, f);
+  WriteOperand(op1, f, elf);
   fprintf(f, "\n");
 }
 
@@ -790,31 +794,43 @@ void WriteCmpBranch(FILE* asm_f, CompareBranch c_branch) {
       c_branch.branch.label);
 }
 
-void WriteLdr(FILE* asm_f, Mov m) {
+void WriteLdr(FILE* asm_f, Mov m, bool elf) {
   if (m.src.type == DATA) {
-    fprintf(asm_f, "%*sADRP  %s, _%s@PAGE\n", ASM_PADDING, "", BSS_SCRATCH, m.src.identifier);
+    if (elf) {
+      fprintf(asm_f, "%*sADRP  %s, _%s\n", ASM_PADDING, "", BSS_SCRATCH,
+          m.src.identifier);
+    } else {
+      fprintf(asm_f, "%*sADRP  %s, _%s@PAGE\n", ASM_PADDING, "", BSS_SCRATCH,
+          m.src.identifier);
+    }
     m.src = (Operand){.type = MEM,
         .mem = (Mem){.base = X16,
             .offset_type = OFFSET_PAGE,
             .identifier = m.src.identifier}};
   }
   fprintf(asm_f, "%*sLDR  ", ASM_PADDING, "");
-  WriteTwoOperands(m.src, m.dst, asm_f);
+  WriteTwoOperands(m.src, m.dst, asm_f, elf);
 }
 
-void WriteStr(FILE* asm_f, Mov m) {
+void WriteStr(FILE* asm_f, Mov m, bool elf) {
   if (m.dst.type == DATA) {
-    fprintf(asm_f, "%*sADRP  %s, _%s@PAGE\n", ASM_PADDING, "", BSS_SCRATCH, m.dst.identifier);
+    if (elf) {
+      fprintf(asm_f, "%*sADRP  %s, _%s\n", ASM_PADDING, "", BSS_SCRATCH,
+              m.dst.identifier);
+    } else {
+      fprintf(asm_f, "%*sADRP  %s, _%s@PAGE\n", ASM_PADDING, "", BSS_SCRATCH,
+          m.dst.identifier);
+    }
     m.dst = (Operand){.type = MEM,
         .mem = (Mem){.base = X16,
             .offset_type = OFFSET_PAGE,
             .identifier = m.dst.identifier}};
   }
   fprintf(asm_f, "%*sSTR  ", ASM_PADDING, "");
-  WriteTwoOperands(m.dst, m.src, asm_f);
+  WriteTwoOperands(m.dst, m.src, asm_f, elf);
 }
 
-void WriteInstruction(Instruction* instruction, FILE* asm_f) {
+void WriteInstruction(Instruction* instruction, FILE* asm_f, bool elf) {
   switch (instruction->type) {
     case ALLOC_STACK:
       fprintf(asm_f, "%*sSUB  sp, sp, #%d\n", ASM_PADDING, "",
@@ -826,13 +842,13 @@ void WriteInstruction(Instruction* instruction, FILE* asm_f) {
       return;
     case MOV:
       fprintf(asm_f, "%*sMOV  ", ASM_PADDING, "");
-      WriteTwoOperands(instruction->mov.src, instruction->mov.dst, asm_f);
+      WriteTwoOperands(instruction->mov.src, instruction->mov.dst, asm_f, elf);
       return;
     case LDR:
-      WriteLdr(asm_f, instruction->mov);
+      WriteLdr(asm_f, instruction->mov, elf);
       return;
     case STR:
-      WriteStr(asm_f, instruction->mov);
+      WriteStr(asm_f, instruction->mov, elf);
       return;
     case UNARY:
       WriteUnary(instruction->unary, asm_f);
@@ -878,14 +894,14 @@ void WriteInstruction(Instruction* instruction, FILE* asm_f) {
   }
 }
 
-void WriteFunctionDef(ArmFunction* function, FILE* asm_f) {
+void WriteFunctionDef(ArmFunction* function, FILE* asm_f, bool elf) {
   fprintf(asm_f, "\n");
   if (function->global) {
     fprintf(asm_f, "%*s.globl _%s\n", ASM_PADDING, "", function->name);
   }
   fprintf(asm_f, "_%s:\n", function->name);
   for (int i = 0; i < function->instructions->length; ++i) {
-    WriteInstruction(&function->instructions->items[i], asm_f);
+    WriteInstruction(&function->instructions->items[i], asm_f, elf);
   }
 }
 
@@ -901,17 +917,15 @@ void WriteStaticVarDef(ArmStaticVar* var, FILE* asm_f) {
     fprintf(asm_f, "%*s.zero 4\n", ASM_PADDING, "");
   } else {
     fprintf(asm_f, "%*s.long %d\n", ASM_PADDING, "", var->init);
-
   }
-
 }
 
-void WriteArmAssembly(ArmProgram* program, char* s_file) {
+void WriteArmAssembly(ArmProgram* program, char* s_file, bool elf) {
   FILE* asm_f = fopen(s_file, "w");
   for (int i = 0; i < program->top_level_list->length; ++i) {
     switch (program->top_level_list->items[i]->type) {
       case ARM_FUNC_DEF:
-        WriteFunctionDef(program->top_level_list->items[i]->fun, asm_f);
+        WriteFunctionDef(program->top_level_list->items[i]->fun, asm_f, elf);
         break;
       case ARM_STATIC_VAR_DEF:
         WriteStaticVarDef(program->top_level_list->items[i]->static_var, asm_f);
