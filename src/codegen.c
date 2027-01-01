@@ -660,7 +660,7 @@ void WriteOperand(Operand op, FILE* asm_f, bool elf) {
           fprintf(asm_f, ", _%s@PAGEOFF]", op.mem.identifier);
           return;
         default:
-          fprintf(stderr, "invalid offset type\n");
+          fprintf(stderr, "invalid offset kind\n");
           exit(1);
       }
   }

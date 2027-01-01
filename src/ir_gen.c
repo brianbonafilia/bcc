@@ -76,12 +76,12 @@ TackyBinaryOp ConvertBinaryOp(BinaryOp op) {
     case NOT_EQUAL:
       return TACKY_NOT_EQUAL;
     default:
-      fprintf(stderr, "Unexpected binary op type: %d\n", op);
+      fprintf(stderr, "Unexpected binary op kind: %d\n", op);
       exit(1);
   }
 }
 
-TackyBinaryOp BinaryAssignmentOp(AssignmentType a) {
+TackyBinaryOp BinaryAssignmentOp(AssignmentKind a) {
   switch (a) {
     case A_MODULO_EQUALS:
       return TACKY_REMAINDER;
@@ -104,13 +104,13 @@ TackyBinaryOp BinaryAssignmentOp(AssignmentType a) {
     case A_R_SHIFT_EQUALS:
       return TACKY_RSHIFT;
     default:
-      fprintf(stderr, "Unexpected assignment type\n");
+      fprintf(stderr, "Unexpected assignment kind\n");
       exit(1);
   }
 }
 
 bool ShouldExpandBinary(Exp* exp) {
-  assert(exp->type == eBinaryExp);
+  assert(exp->kind == eBinaryExp);
   switch (exp->binary_exp.op) {
     case LOGICAL_AND:
     case LOGICAL_OR:
@@ -120,7 +120,7 @@ bool ShouldExpandBinary(Exp* exp) {
   }
 }
 
-void AssignIfJmpLabel(IfJumpType t, char* dst) {
+void AssignIfJmpLabel(IfJumpKind t, char* dst) {
   switch (t) {
     case I_JMP_ELSE:
       snprintf(dst, 20, "else_%d", cond_label_count++);
@@ -129,7 +129,7 @@ void AssignIfJmpLabel(IfJumpType t, char* dst) {
       snprintf(dst, 20, "end_%d", cond_label_count++);
       return;
     default:
-      fprintf(stderr, "unexpected if jmp type\n");
+      fprintf(stderr, "unexpected if jmp kind\n");
       exit(1);
   }
 }
@@ -205,7 +205,7 @@ TackyVal ExpandBinaryExp(Arena* arena, BinaryExp exp, TackyFunction* tf) {
 TackyVal EmitUnaryAssignment(Arena* a, Exp* exp, TackyFunction* tf) {
   TackyVal src = EmitTacky(a, exp->unary_exp.exp, tf);
   TackyBinaryOp op;
-  switch (exp->unary_exp.op_type) {
+  switch (exp->unary_exp.op_kind) {
     case PRE_INCREMENT:
       op = TACKY_ADD;
       break;
@@ -267,9 +267,9 @@ TackyVal EmitPostfixAssignment(Arena* a, Exp* exp, TackyFunction* tf) {
 }
 
 TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
-  switch (exp->type) {
+  switch (exp->kind) {
     case eConst: {
-      TackyVal const_val = {.type = TACKY_CONST, .const_val = exp->const_val};
+      TackyVal const_val = {.type = TACKY_CONST, .const_val = exp->const_val.i_val};
       return const_val;
     }
     case eConditional: {
@@ -308,13 +308,13 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       return result;
     }
     case eUnaryExp: {
-      if (IsUnaryAssignment(exp->unary_exp.op_type)) {
+      if (IsUnaryAssignment(exp->unary_exp.op_kind)) {
         return EmitUnaryAssignment(arena, exp, tf);
       }
       TackyVal src = EmitTacky(arena, exp->unary_exp.exp, tf);
       TackyVal dst = {.type = TACKY_VAR};
       sprintf(dst.identifier, "tmp.%d", tmp_count++);
-      TackyUnaryOp op = ConvertOp(exp->unary_exp.op_type);
+      TackyUnaryOp op = ConvertOp(exp->unary_exp.op_kind);
       TackyInstruction t_instr = {.type = TACKY_UNARY,
           .unary.op = op,
           .unary.src = src,
@@ -348,14 +348,14 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       TackyVal dst = {.type = TACKY_VAR};
       sprintf(dst.identifier, "%s", exp->assignment.left->identifier);
       TackyInstruction t_instr;
-      if (exp->assignment.type == A_EQUALS) {
+      if (exp->assignment.kind == A_EQUALS) {
         t_instr = (TackyInstruction){
             .type = TACKY_COPY,
             .copy.src = right,
             .copy.dst = dst,
         };
       } else {
-        TackyBinaryOp op = BinaryAssignmentOp(exp->assignment.type);
+        TackyBinaryOp op = BinaryAssignmentOp(exp->assignment.kind);
         t_instr = (TackyInstruction){
             .type = TACKY_BINARY,
             .binary.op = op,
@@ -474,7 +474,7 @@ TackyVal EmitMaybeExp(Arena* a, Exp* exp, TackyFunction* tf) {
 }
 
 void EmitForInit(Arena* a, ForInit* for_init, TackyFunction* tf) {
-  if (for_init->type == FI_EXP) {
+  if (for_init->kind == FI_EXP) {
     EmitMaybeExp(a, for_init->exp, tf);
     return;
   }
@@ -529,7 +529,7 @@ void EmitBreakJump(Arena* a, char* label, TackyFunction* tf) {
 // EmitTackyStatement emits tacky code, and returns true if the statement is a
 // return statement.
 bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_DO_WHILE:
       EmitTackyDoWhile(a, s->s_while, tf);
       return false;
@@ -631,13 +631,13 @@ bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf) {
       return true;
     }
     default:
-      fprintf(stderr, "unexpected statement type\n");
+      fprintf(stderr, "unexpected statement kind\n");
       exit(1);
   }
 }
 
 void EmitTackyDeclaration(Arena* a, Declaration* d, TackyFunction* tf) {
-  if (d->type == D_FUNCTION_DECL || d->init == NULL || d->storage_class == STATIC) {
+  if (d->kind == D_FUNCTION_DECL || d->init == NULL || d->storage_class == STATIC) {
     return;
   }
   TackyVal v = EmitTacky(a, d->init, tf);
@@ -656,7 +656,7 @@ bool EmitTackyBlock(Arena* arena, Block* block, TackyFunction* tf) {
   for (int i = 0; i < block->list->length; ++i) {
     return_last = false;
     BlockItem* item = block->list->items[i];
-    switch (item->type) {
+    switch (item->kind) {
       case B_DECLARATION:
         EmitTackyDeclaration(arena, item->declaration, tf);
         break;
@@ -717,7 +717,7 @@ TackyProgram* EmitTackyProgram(Arena* arena, SymbolTable* t, Program* program) {
   pgrm->top_levels = arena_alloc(arena, sizeof(TackyTopLevelList));
   for (int i = 0; i < program->declarations->length; ++i) {
     Declaration* d = program->declarations->items[i];
-    if (d->type == D_FUNCTION_DECL && d->fun->body != NULL) {
+    if (d->kind == D_FUNCTION_DECL && d->fun->body != NULL) {
       TackyFunction* f =
           EmitTackyFunction(arena, program->declarations->items[i]->fun);
       SymbolKeyVal* kv = SymbolTableGet(t, f->identifier);

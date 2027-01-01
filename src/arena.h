@@ -14,6 +14,8 @@ typedef struct {
 Arena allocate_arena(int size_in_bytes);
 void* arena_alloc(Arena* arena, int size_in_bytes);
 void arena_release(Arena* arena);
+void* arena_save(Arena* arena);
+void arena_restore(Arena* arena, void* saved_ptr);
 
 #define DECL_LIST(name, type) \
   typedef struct name {       \

@@ -5,10 +5,12 @@
 #ifndef BCC_SRC_SEMANTIC_ANALYSIS_H_
 #define BCC_SRC_SEMANTIC_ANALYSIS_H_
 
+#include "arena.h"
 #include "parser.h"
+#include "types.h"
 
 /**
- * We use a symbol table to track type and transform the AST. Types are defined
+ * We use a symbol table to track kind and transform the AST. Types are defined
  * as follows below
  *
  * identifier_attrs = FunAttr(bool defined, bool global)
@@ -16,16 +18,10 @@
  *                  | LocalAttr
  * initial_value = Tentative | Initial(int) | NoInitializer
  *
- * type = Int | FunType(int param_count)
+ * kind = Int | Long | FunType(kind* params, kind ret)
  *
  */
 
-typedef struct {
-  int num_params;
-  bool is_defined;
-} FunctionSymbol;
-
-typedef enum { S_INT, S_FUN } SymbolType;
 
 typedef enum {
   ATTR_FUN,
@@ -58,12 +54,6 @@ typedef struct {
   };
 } IdentifierAttrs;
 
-typedef struct {
-  SymbolType s_type;
-  union {
-    FunctionSymbol fun;
-  };
-} Type;
 
 typedef struct {
   char* key;

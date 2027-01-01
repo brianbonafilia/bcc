@@ -265,7 +265,7 @@ void ResolveFunctionDeclaration(IdentifierMap* m, Declaration* dec) {
 }
 
 void ResolveFileDeclaration(IdentifierMap* m, Declaration* dec) {
-  switch (dec->type) {
+  switch (dec->kind) {
     case D_VARIABLE_DECL:
       IdentifierMapPut(m, dec->identifier, dec->identifier, true, true);
       return;
@@ -276,7 +276,7 @@ void ResolveFileDeclaration(IdentifierMap* m, Declaration* dec) {
 }
 
 void ResolveBlockDeclaration(IdentifierMap* m, Declaration* dec) {
-  switch (dec->type) {
+  switch (dec->kind) {
     case D_VARIABLE_DECL:
       ResolveLocalVariableDeclaration(m, dec);
       return;
@@ -288,7 +288,7 @@ void ResolveBlockDeclaration(IdentifierMap* m, Declaration* dec) {
       ResolveFunctionDeclaration(m, dec);
       return;
     default:
-      fprintf(stderr, "Unknown declaration type\n");
+      fprintf(stderr, "Unknown declaration kind\n");
       exit(1);
   }
 }
@@ -301,14 +301,14 @@ void ResolveMaybeExp(IdentifierMap* m, Exp* e) {
 }
 
 void ResolveForInit(IdentifierMap* m, ForInit* init) {
-  if (init->type == FI_DECLARATION) {
+  if (init->kind == FI_DECLARATION) {
     return ResolveBlockDeclaration(m, init->dec);
   }
   return ResolveMaybeExp(m, init->exp);
 }
 
 void ResolveStatement(IdentifierMap* m, Statement* statement) {
-  switch (statement->type) {
+  switch (statement->kind) {
     case S_WHILE:
     case S_DO_WHILE: {
       ResolveExp(m, statement->s_while->cond);
@@ -365,9 +365,9 @@ void ResolveStatement(IdentifierMap* m, Statement* statement) {
 }
 
 void ResolveExp(IdentifierMap* m, Exp* exp) {
-  switch (exp->type) {
+  switch (exp->kind) {
     case eAssignment:
-      if (exp->assignment.left->type != eVar) {
+      if (exp->assignment.left->kind != eVar) {
         fprintf(stderr, "Invalid lvalue\n");
         exit(2);
       }
@@ -402,15 +402,15 @@ void ResolveExp(IdentifierMap* m, Exp* exp) {
     case ePostFix:
       // TODO: eventually we will have postfix operators which
       // behave differently.
-      if (exp->post_fix.exp->type != eVar) {
+      if (exp->post_fix.exp->kind != eVar) {
         fprintf(stderr, "expected lvalue\n");
         exit(1);
       }
       ResolveExp(m, exp->post_fix.exp);
       return;
     case eUnaryExp:
-      if (IsUnaryAssignment(exp->unary_exp.op_type)) {
-        if (exp->unary_exp.exp->type != eVar) {
+      if (IsUnaryAssignment(exp->unary_exp.op_kind)) {
+        if (exp->unary_exp.exp->kind != eVar) {
           fprintf(stderr, "expected lvalue\n");
           exit(1);
         }
@@ -425,13 +425,13 @@ void ResolveExp(IdentifierMap* m, Exp* exp) {
     case eConst:
       return;
     default:
-      fprintf(stderr, "unknown expression type\n");
+      fprintf(stderr, "unknown expression kind\n");
       exit(1);
   }
 }
 
 void AddStatementGotoLabels(IdentifierMap* m, Statement* s) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_FOR:
       AddStatementGotoLabels(m, s->s_for->body);
       return;
@@ -479,7 +479,7 @@ void AddStatementGotoLabels(IdentifierMap* m, Statement* s) {
 }
 
 void CheckStatementGotoLabels(IdentifierMap* m, Statement* s) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_FOR:
       CheckStatementGotoLabels(m, s->s_for->body);
       return;
@@ -523,7 +523,7 @@ void CheckStatementGotoLabels(IdentifierMap* m, Statement* s) {
 void AddBlockGotoLabels(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
-    if (item->type == B_STATEMENT) {
+    if (item->kind == B_STATEMENT) {
       AddStatementGotoLabels(map, item->statement);
     }
   }
@@ -532,7 +532,7 @@ void AddBlockGotoLabels(IdentifierMap* map, Block* block) {
 void CheckBlockGotoLabels(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
-    if (item->type == B_STATEMENT) {
+    if (item->kind == B_STATEMENT) {
       CheckStatementGotoLabels(map, item->statement);
     }
   }
@@ -550,7 +550,7 @@ void ValidateFunctionGotoLables(Function* f) {
 }
 
 void ValidateGotoLabels(Declaration* dec) {
-  switch (dec->type) {
+  switch (dec->kind) {
     case D_FUNCTION_DECL:
       ValidateFunctionGotoLables(dec->fun);
   }
@@ -559,7 +559,7 @@ void ValidateGotoLabels(Declaration* dec) {
 void ResolveBlock(IdentifierMap* map, Block* block) {
   for (int i = 0; i < block->list->length; ++i) {
     BlockItem* item = block->list->items[i];
-    switch (item->type) {
+    switch (item->kind) {
       case B_DECLARATION:
         ResolveBlockDeclaration(map, item->declaration);
         break;
@@ -597,7 +597,7 @@ char* NewLoopLabel() {
 }
 
 void LabelStatement(Statement* s, char* continue_label, char* break_label) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_BREAK:
       if (break_label == NULL) {
         fprintf(stderr, "break statement outside of loop or switch\n");
@@ -655,7 +655,7 @@ void LabelStatement(Statement* s, char* continue_label, char* break_label) {
 
 void LabelBlock(Block* block, char* continue_label, char* break_label) {
   for (int i = 0; i < block->list->length; ++i) {
-    if (block->list->items[i]->type == B_STATEMENT) {
+    if (block->list->items[i]->kind == B_STATEMENT) {
       LabelStatement(
           block->list->items[i]->statement, continue_label, break_label);
     }
@@ -703,7 +703,7 @@ void FreeCaseList(CaseList* list) {
 }
 
 void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_DEFAULT:
       if (curr == NULL) {
         fprintf(stderr, "default statement outside of switch\n");
@@ -718,7 +718,7 @@ void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
     case S_CASE:
       // TODO: consider evaluating expressions to see if they end as constants
       // not really needed for our toy compiler at the moment.
-      if (s->s_case->cond->type != eConst) {
+      if (s->s_case->cond->kind != eConst) {
         fprintf(stderr, "non-const case value\n");
         exit(1);
       }
@@ -728,7 +728,7 @@ void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
       }
       s->s_case->identifier = malloc(50);
       AddCase(
-          curr->cases, (Case){.val = s->s_case->cond->const_val,
+          curr->cases, (Case){.val = s->s_case->cond->const_val.i_val,
                            .label = AssignCaseLabel(s->s_case->identifier)});
       GatherSwitchCaseFromStatement(s->s_case->statement, curr);
       return;
@@ -761,7 +761,7 @@ void GatherSwitchCaseFromStatement(Statement* s, SwitchStatement* curr) {
 
 void GatherSwitchCases(Block* block, SwitchStatement* curr) {
   for (int i = 0; i < block->list->length; ++i) {
-    if (block->list->items[i]->type == B_STATEMENT) {
+    if (block->list->items[i]->kind == B_STATEMENT) {
       GatherSwitchCaseFromStatement(block->list->items[i]->statement, curr);
     }
   }
@@ -769,7 +769,7 @@ void GatherSwitchCases(Block* block, SwitchStatement* curr) {
 
 void AddLoopLabeling(Program* program) {
   for (int i = 0; i < program->declarations->length; ++i) {
-    if (program->declarations->items[i]->type == D_VARIABLE_DECL) {
+    if (program->declarations->items[i]->kind == D_VARIABLE_DECL) {
       continue;
     }
     if (program->declarations->items[i]->fun->body != NULL) {
@@ -780,7 +780,7 @@ void AddLoopLabeling(Program* program) {
 }
 
 void TypeCheckExp(Exp* exp, SymbolTable* t) {
-  switch (exp->type) {
+  switch (exp->kind) {
     case eFunCall: {
       SymbolKeyVal* sym = SymbolTableGet(t, exp->fun_call.name);
       if (sym->type.s_type == S_INT) {
@@ -803,7 +803,7 @@ void TypeCheckExp(Exp* exp, SymbolTable* t) {
         exit(1);
       }
       if (v->type.s_type != S_INT) {
-        fprintf(stderr, "Symbol has incorrect type for var\n");
+        fprintf(stderr, "Symbol has incorrect kind for var\n");
         exit(1);
       }
       break;
@@ -845,8 +845,8 @@ void TypeCheckFileScopeVariableDeclaration(Declaration* dec, SymbolTable* t) {
     } else {
       init_v.type = INIT_TENTATIVE;
     }
-  } else if (dec->init->type == eConst) {
-    init_v = (InitValue){.type = INIT_WITH_VALUE, .val = dec->init->const_val};
+  } else if (dec->init->kind == eConst) {
+    init_v = (InitValue){.type = INIT_WITH_VALUE, .val = dec->init->const_val.i_val};
   } else {
     fprintf(stderr, "Non-const initializer for a file-scope variable\n");
     exit(1);
@@ -859,7 +859,7 @@ void TypeCheckFileScopeVariableDeclaration(Declaration* dec, SymbolTable* t) {
       fprintf(stderr, "Function redeclared as a int\n");
       exit(1);
     }
-    // Extern takes the previous declaration type for file scope vars.
+    // Extern takes the previous declaration kind for file scope vars.
     if (dec->storage_class == EXTERN) {
       global = v->attrs.static_attr.global;
     } else if (v->attrs.static_attr.global != global) {
@@ -915,9 +915,9 @@ void TypeCheckLocalVarDecl(Declaration* dec, SymbolTable* t) {
     InitValue init;
     if (dec->init == NULL) {
       init.val = 0;
-    } else if (dec->init->type == eConst) {
+    } else if (dec->init->kind == eConst) {
       init.type = INIT_WITH_VALUE;
-      init.val = dec->init->const_val;
+      init.val = dec->init->const_val.i_val;
     } else {
       fprintf(stderr, "Static variable %s initialized with no constant value\n",
           dec->identifier);
@@ -998,7 +998,7 @@ void TypeCheckFunDecl(Declaration* dec, SymbolTable* t) {
 }
 
 void TypeCheckForInit(ForInit* fi, SymbolTable* t) {
-  if (fi->type == FI_EXP) {
+  if (fi->kind == FI_EXP) {
     TypeCheckMaybeExp(fi->exp, t);
     return;
   }
@@ -1006,7 +1006,7 @@ void TypeCheckForInit(ForInit* fi, SymbolTable* t) {
 }
 
 void TypeCheckStatement(Statement* s, SymbolTable* t) {
-  switch (s->type) {
+  switch (s->kind) {
     case S_SWITCH:
       TypeCheckExp(s->s_switch->cond, t);
       TypeCheckStatement(s->s_switch->body, t);
@@ -1029,7 +1029,7 @@ void TypeCheckStatement(Statement* s, SymbolTable* t) {
       }
       break;
     case S_FOR:
-      if (s->s_for->for_init->type == FI_DECLARATION &&
+      if (s->s_for->for_init->kind == FI_DECLARATION &&
           s->s_for->for_init->dec->storage_class != STORAGE_CLASS_UNDEFINED) {
         fprintf(stderr,
             "For loop initializer cannot use storage class specifier\n");
@@ -1060,7 +1060,7 @@ void TypeCheckStatement(Statement* s, SymbolTable* t) {
 }
 
 void TypeCheckDeclaration(Declaration* dec, SymbolTable* t) {
-  switch (dec->type) {
+  switch (dec->kind) {
     case D_VARIABLE_DECL:
       TypeCheckLocalVarDecl(dec, t);
       break;
@@ -1072,7 +1072,7 @@ void TypeCheckDeclaration(Declaration* dec, SymbolTable* t) {
 
 void TypeCheckBlock(Block* b, SymbolTable* t) {
   for (int i = 0; i < b->list->length; ++i) {
-    switch (b->list->items[i]->type) {
+    switch (b->list->items[i]->kind) {
       case B_STATEMENT:
         TypeCheckStatement(b->list->items[i]->statement, t);
         break;
@@ -1086,7 +1086,7 @@ void TypeCheckBlock(Block* b, SymbolTable* t) {
 SymbolTable* TypeCheckProgram(Program* program) {
   SymbolTable* t = MakeSymbolTable();
   for (int i = 0; i < program->declarations->length; ++i) {
-    switch (program->declarations->items[i]->type) {
+    switch (program->declarations->items[i]->kind) {
       case D_FUNCTION_DECL:
         TypeCheckFunDecl(program->declarations->items[i], t);
         break;

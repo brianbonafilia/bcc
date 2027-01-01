@@ -7,9 +7,11 @@
  * <declaration> ::= <variable_declaration> | <function_declaration>
  * <function_declaration> ::= { <specifier> }+ <identifier> "(" <param_list> ")" ( <block> | ";" )
  * <function> ::= "int" <identifier> "(" "void" ")" "{" { <block_item> } "}"
- * <param_list> ::= "void" | "int" "," <identifier> { "," "int" <identifier> }
+ * <param_list> ::= "void"
+ *                | { <type_specifier> }+ <identifier> { "," { <type_specifier> }+ <identifier> }
  * <block_item> ::= <statement> | <declaration>
- * <specifier> ::= "int" | "static" | "extern"
+* <type_specifier> ::= int | long
+ * <specifier> ::= <type_specifier> | "static" | "extern"
  * <block> ::= "{" { <block_item> } "}"
  * <variable_declaration> ::= { <specifier> }+ <identifier> [ "=" <exp> ] ";"
  * <for_init> ::= <declaration> | [ <exp> ] ";"
@@ -27,8 +29,9 @@
  *      | "switch" "(" <exp> ")" <statement>
  *      | ";"
  * <exp> ::= <factor> | <exp> <binop> <exp> | <exp> "?" <exp> ":" <exp>
- * <factor> ::= <int> | <identifier> | <unop> <factor> | "(" <exp> ")"
+ * <factor> ::= <const> | <identifier> | <unop> <factor> | "(" <exp> ")"
  *              | <identifier> "(" <argument_list> ")"
+ *              | "(" { <type_specifier> }+ ")" + factor
  * <argument_list> ::= <exp> { "," <exp> }
  * <unop> ::= "-" | "~" | "!" | "++" | "--"
  * <postfix> ::= "++" | "--"
@@ -36,14 +39,18 @@
  *      | "==" | "!=" | "<" | "<=" | ">" | ">=" | "|" | "&" | "<<"
  *      | ">>" | "^"
  * <identifier> ::= ? identifier ?
- * <int> ::= ? constant ?
+ * <const> ::= <int> | <long>
+ * <int> ::= ? an int token ?
+ * <long> ::= ? an int or long token ?
  *
  * With the Abstract Syntax Tree Defined as
  * program = Program(declaration*)
  * block_item = S(statement) | D(declaration)
  * declaration = FunDeclaration(function_declaration) | VarDecl(variable_declaration)
- * variable_declaration = (identifier name, exp? init, storage_class)
- * function_definition = (identifier name, identifier* params, block? body, storage_class)
+ * variable_declaration = (identifier name, exp? init, kind var_type, storage_class)
+ * function_definition = (identifier name, identifier* params, block? body,
+ *                        kind fun_type, storage_class)
+ * kind = Int | Long | FunType(kind* params, kind ret)
  * storage_class = Static | Extern
  * block = Block(block_item*)
  * for_init = InitDecl(variable_declaration) | InitExp(exp?)
@@ -62,8 +69,9 @@
  *    | For(for_init init, exp? condition, exp? post, statement body, identifier label)
  *    | Switch(exp condition, statement body)
  *    | null
- * exp = Constant(int)
+ * exp = Constant(const)
  *    | Var(identifier)
+ *    | Cast(kind target_type, exp)
  *    | Unary(unary_operator, exp)
  *    | PostFix(exp, postfix_operator)
  *    | Binary(binary_operator, exp, exp)
@@ -75,7 +83,7 @@
  * binary_operator = Subtract | Add | Multiply | Divide | Remainder | Logical And
  *    | Logical Or | Not Equals | Equals | Less Than | Greater Than | Greater
  *    Equals | Lesser Equals | Or | And | XOr | Left Shift | Right Shift
- *
+ * const = ConstInt(int) | ConstLong(long)
  */
 // clang-format on
 
@@ -86,6 +94,7 @@
 
 #include "arena.h"
 #include "lexer.h"
+#include "types.h"
 
 typedef struct Block Block;
 typedef struct Exp Exp;
@@ -111,6 +120,7 @@ typedef struct FunCall FunCall;
 
 typedef enum {
   eConst,
+  eCast,
   eUnaryExp,
   eBinaryExp,
   eVar,
@@ -118,9 +128,9 @@ typedef enum {
   eAssignment,
   eConditional,
   eFunCall
-} ExpType;
+} ExpKind;
 
-typedef enum { B_STATEMENT, B_DECLARATION } BlockItemType;
+typedef enum { B_STATEMENT, B_DECLARATION } BlockItemKind;
 
 typedef enum {
   COMPLEMENT,
@@ -153,7 +163,7 @@ typedef enum {
   LESS_OR_EQUAL,
 } BinaryOp;
 
-typedef enum { I_JMP_ELSE, I_JMP_END } IfJumpType;
+typedef enum { I_JMP_ELSE, I_JMP_END } IfJumpKind;
 
 typedef enum {
   S_RETURN,
@@ -172,11 +182,11 @@ typedef enum {
   S_CASE,
   S_DEFAULT
   // TODO: labeled statements generalized.
-} StatementType;
+} StatementKind;
 
 typedef enum { STORAGE_CLASS_UNDEFINED, STATIC, EXTERN } StorageClass;
 
-typedef enum { D_VARIABLE_DECL, D_FUNCTION_DECL } DeclarationType;
+typedef enum { D_VARIABLE_DECL, D_FUNCTION_DECL } DeclarationKind;
 
 DECL_LIST(DeclList, Declaration*);
 DECL_LIST(ParamList, char*);
@@ -188,7 +198,7 @@ struct FunCall {
 };
 
 typedef struct {
-  UnaryOp op_type;
+  UnaryOp op_kind;
   Exp* exp;
 } UnaryExp;
 
@@ -210,12 +220,12 @@ typedef enum {
   A_XOR_EQUALS,
   A_L_SHIFT_EQUALS,
   A_R_SHIFT_EQUALS,
-} AssignmentType;
+} AssignmentKind;
 
 struct Assignment {
   Exp* left;
   Exp* right;
-  AssignmentType type;
+  AssignmentKind kind;
 };
 
 struct PostFix {
@@ -229,10 +239,29 @@ struct ConditionalExp {
   Exp* right;
 };
 
-struct Exp {
-  ExpType type;
+typedef enum {
+  CONST_INT,
+  CONST_LONG
+} ConstKind;
+
+typedef struct {
+  ConstKind kind;
   union {
-    int const_val;
+    int i_val;
+    long l_val;
+  };
+} Constant;
+
+typedef struct {
+  Type* target;
+  Exp* exp;
+} Cast;
+
+struct Exp {
+  ExpKind kind;
+  union {
+    Constant const_val;
+    Cast cast;
     char* identifier;
     Assignment assignment;
     UnaryExp unary_exp;
@@ -298,10 +327,10 @@ struct While {
 typedef enum {
   FI_DECLARATION,
   FI_EXP,
-} ForInitType;
+} ForInitKind;
 
 struct ForInit {
-  ForInitType type;
+  ForInitKind kind;
   union {
     Declaration* dec;
     Exp* exp;
@@ -317,7 +346,7 @@ struct For {
 };
 
 struct Statement {
-  StatementType type;
+  StatementKind kind;
   union {
     Block* block;
     Exp* exp;
@@ -333,9 +362,10 @@ struct Statement {
 };
 
 struct Declaration {
-  DeclarationType type;
+  DeclarationKind kind;
   char* identifier;
   StorageClass storage_class;
+  Type* type;
   union {
     Exp* init;
     Function* fun;
@@ -355,7 +385,7 @@ struct Function {
 };
 
 struct BlockItem {
-  BlockItemType type;
+  BlockItemKind kind;
   union {
     Statement* statement;
     Declaration* declaration;

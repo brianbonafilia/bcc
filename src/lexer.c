@@ -40,77 +40,77 @@ Token GetAlphaToken(FILE *fp) {
   result.value[index] = '\0';
   if (IsBreak(c)) {
     if (strcmp(result.value, "int") == 0) {
-      result.type = tInt;
+      result.kind = tInt;
       return result;
     }
     if (strcmp(result.value, "long") == 0) {
-      result.type = tLong;
+      result.kind = tLong;
       return result;
     }
     if (strcmp(result.value, "return") == 0) {
-      result.type = tReturn;
+      result.kind = tReturn;
       return result;
     }
     if (strcmp(result.value, "void") == 0) {
-      result.type = tVoid;
+      result.kind = tVoid;
       return result;
     }
     if (strcmp(result.value, "if") == 0) {
-      result.type = tIf;
+      result.kind = tIf;
       return result;
     }
     if (strcmp(result.value, "else") == 0) {
-      result.type = tElse;
+      result.kind = tElse;
       return result;
     }
     if (strcmp(result.value, "goto") == 0) {
-      result.type = tGoto;
+      result.kind = tGoto;
       return result;
     }
     if (strcmp(result.value, "break") == 0) {
-      result.type = tBreak;
+      result.kind = tBreak;
       return result;
     }
     if (strcmp(result.value, "continue") == 0) {
-      result.type = tContinue;
+      result.kind = tContinue;
       return result;
     }
     if (strcmp(result.value, "do") == 0) {
-      result.type = tDo;
+      result.kind = tDo;
       return result;
     }
     if (strcmp(result.value, "while") == 0) {
-      result.type = tWhile;
+      result.kind = tWhile;
       return result;
     }
     if (strcmp(result.value, "for") == 0) {
-      result.type = tFor;
+      result.kind = tFor;
       return result;
     }
     if (strcmp(result.value, "switch") == 0) {
-      result.type = tSwitch;
+      result.kind = tSwitch;
       return result;
     }
     if (strcmp(result.value, "case") == 0) {
-      result.type = tCase;
+      result.kind = tCase;
       return result;
     }
     if (strcmp(result.value, "default") == 0) {
-      result.type = tDefault;
+      result.kind = tDefault;
       return result;
     }
     if (strcmp(result.value, "extern") == 0) {
-      result.type = tExtern;
+      result.kind = tExtern;
       return result;
     }
     if (strcmp(result.value, "static") == 0) {
-      result.type = tStatic;
+      result.kind = tStatic;
       return result;
     }
-    result.type = tIdentifier;
+    result.kind = tIdentifier;
     return result;
   }
-  result.type = tInvalidToken;
+  result.kind = tInvalidToken;
   return result;
 }
 
@@ -128,17 +128,17 @@ Token GetConstantToken(FILE *fp) {
     result.value[index++] = c;
     c = fgetc(fp);
   }
-  // for type identifier suffixes we can read them and move forward.
+  // for kind identifier suffixes we can read them and move forward.
   if (c == 'l' || c == 'L') {
     c = fgetc(fp);
   }
   ungetc(c, fp);
   result.value[index] = '\0';
   if (IsBreak(c)) {
-    result.type = tConstant;
+    result.kind = tConstant;
     return result;
   }
-  result.type = tInvalidToken;
+  result.kind = tInvalidToken;
   return result;
 }
 
@@ -150,156 +150,156 @@ Token NextToken(FILE *fp) {
     c = fgetc(fp);
   }
   if (c == EOF) {
-    result.type = tEof;
+    result.kind = tEof;
     return result;
   }
   switch (c) {
     case '{':
-      result.type = tOpenBrace;
+      result.kind = tOpenBrace;
       return result;
     case '}':
-      result.type = tCloseBrace;
+      result.kind = tCloseBrace;
       return result;
     case '(':
-      result.type = tOpenParen;
+      result.kind = tOpenParen;
       return result;
     case ')':
-      result.type = tCloseParen;
+      result.kind = tCloseParen;
       return result;
     case ';':
-      result.type = tSemicolin;
+      result.kind = tSemicolin;
       return result;
     case '~':
-      result.type = tTilde;
+      result.kind = tTilde;
       return result;
     case '-':
       c = fgetc(fp);
       if (c == '-') {
-        result.type = tDecrement;
+        result.kind = tDecrement;
         return result;
       } else if (c == '=') {
-        result.type = tMinusEquals;
+        result.kind = tMinusEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tMinus;
+      result.kind = tMinus;
       return result;
     case '+':
       c = fgetc(fp);
       if (c == '+') {
-        result.type = tIncrement;
+        result.kind = tIncrement;
         return result;
       } else if (c == '=') {
-        result.type = tPlusEquals;
+        result.kind = tPlusEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tPlus;
+      result.kind = tPlus;
       return result;
     case '/':
       c = fgetc(fp);
       if (c == '/') {
-        result.type = tInvalidToken;
+        result.kind = tInvalidToken;
         strcpy(result.value, "//");
         return result;
       } else if (c == '=') {
-        result.type = tDividesEquals;
+        result.kind = tDividesEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tForSlash;
+      result.kind = tForSlash;
       return result;
     case '*':
       c = fgetc(fp);
       if (c == '*') {
-        result.type = tInvalidToken;
+        result.kind = tInvalidToken;
         strcpy(result.value, "**");
         return result;
       } else if (c == '=') {
-        result.type = tMultiplyEquals;
+        result.kind = tMultiplyEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tAsterik;
+      result.kind = tAsterik;
       return result;
     case '%':
       c = fgetc(fp);
       if (c == '=') {
-        result.type = tModuloEquals;
+        result.kind = tModuloEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tModulo;
+      result.kind = tModulo;
       return result;
     case '!':
       c = fgetc(fp);
       if (c == '=') {
-        result.type = tNotEqual;
+        result.kind = tNotEqual;
         return result;
       }
       ungetc(c, fp);
-      result.type = tLogicalNot;
+      result.kind = tLogicalNot;
       return result;
     case '=':
       c = fgetc(fp);
       if (c == '=') {
-        result.type = tEqual;
+        result.kind = tEqual;
         return result;
       }
       ungetc(c, fp);
-      result.type = tAssignment;
+      result.kind = tAssignment;
       return result;
     case '|': {
       c = fgetc(fp);
       if (c == '|') {
-        result.type = tLogicalOr;
+        result.kind = tLogicalOr;
         return result;
       } else if (c == '=') {
-        result.type = tOrEquals;
+        result.kind = tOrEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tOr;
+      result.kind = tOr;
       return result;
     }
     case '&': {
       c = fgetc(fp);
       if (c == '&') {
-        result.type = tLogicalAnd;
+        result.kind = tLogicalAnd;
         return result;
       } else if (c == '=') {
-        result.type = tAndEquals;
+        result.kind = tAndEquals;
         return result;
       }
       ungetc(c, fp);
-      result.type = tAnd;
+      result.kind = tAnd;
       return result;
     }
     case '^':
       c = fgetc(fp);
       if (c == '=') {
-        result.type = tXorEquals;
+        result.kind = tXorEquals;
         return result;
       }
-      result.type = tXor;
+      result.kind = tXor;
       return result;
     case '<': {
       c = fgetc(fp);
       if (c == '<') {
         c = fgetc(fp);
         if (c == '=') {
-          result.type = tLShiftEquals;
+          result.kind = tLShiftEquals;
           return result;
         }
         ungetc(c, fp);
-        result.type = tLeftShift;
+        result.kind = tLeftShift;
         return result;
       } else if (c == '=') {
-        result.type = tLessOrEqual;
+        result.kind = tLessOrEqual;
         return result;
       }
       ungetc(c, fp);
-      result.type = tLessThan;
+      result.kind = tLessThan;
       return result;
     }
     case '>': {
@@ -307,27 +307,27 @@ Token NextToken(FILE *fp) {
       if (c == '>') {
         c = fgetc(fp);
         if (c == '=') {
-          result.type = tRShiftEquals;
+          result.kind = tRShiftEquals;
           return result;
         }
-        result.type = tRightShift;
+        result.kind = tRightShift;
         return result;
       } else if (c == '=') {
-        result.type = tGreaterOrEqual;
+        result.kind = tGreaterOrEqual;
         return result;
       }
       ungetc(c, fp);
-      result.type = tGreaterThan;
+      result.kind = tGreaterThan;
       return result;
     }
     case '?':
-      result.type = tQuestion;
+      result.kind = tQuestion;
       return result;
     case ':':
-      result.type = tColon;
+      result.kind = tColon;
       return result;
     case ',':
-      result.type = tComma;
+      result.kind = tComma;
       return result;
     case 'a' ... 'z':
     case 'A' ... 'Z':
@@ -338,7 +338,7 @@ Token NextToken(FILE *fp) {
       ungetc(c, fp);
       return GetConstantToken(fp);
     default:
-      result.type = tInvalidToken;
+      result.kind = tInvalidToken;
       result.value[0] = c;
       result.value[1] = '\0';
       return result;
@@ -351,7 +351,7 @@ TokenList Lex(FILE *fp) {
   token_list.tokens = tokens;
   int index = 0;
   Token next_token = NextToken(fp);
-  while (next_token.type != tInvalidToken && next_token.type != tEof) {
+  while (next_token.kind != tInvalidToken && next_token.kind != tEof) {
     tokens[index++] = next_token;
     next_token = NextToken(fp);
   }
@@ -370,4 +370,4 @@ void UndoDequeue(TokenList * list) {
   list->tokens--;
 }
 
-const char *TokenTypeStr(TokenType type) { return TypeStr[type]; }
+const char *TokenTypeStr(TokenKind type) { return TypeStr[type]; }

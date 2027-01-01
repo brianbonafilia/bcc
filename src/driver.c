@@ -51,7 +51,7 @@ void Preprocess(const char* file_name) {
   int rc = fork();
   char* file_name_copy = strdup(file_name);
   char* outfile = strdup(file_name);
-  // Swap the file `extension type to .i from .c
+  // Swap the file `extension kind to .i from .c
   ChangeFileExtension(outfile, PREPROCESSED_EXTENSION);
   if (rc < 0) {
     fprintf(stderr, "Failed to preprocess the file");
@@ -79,9 +79,9 @@ void InternalCompile(char* file_name, Mode mode, bool elf) {
   // Phase 1: Lexing
   TokenList token_list = Lex(fp);
   Token last_token = token_list.tokens[token_list.length - 1];
-  if (last_token.type != tEof) {
-    fprintf(stderr, "Failed to compile, got last token type %s and val %s",
-        TokenTypeStr(last_token.type), last_token.value);
+  if (last_token.kind != tEof) {
+    fprintf(stderr, "Failed to compile, got last token kind %s and val %s",
+        TokenTypeStr(last_token.kind), last_token.value);
     exit(2);
   }
   if (mode == LEX) {

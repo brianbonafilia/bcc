@@ -4,6 +4,7 @@ add_library(bcc_lib driver.c lexer.c parser.c
         arena.c ir_gen.c pretty_print.c
         codegen.c
         semantic_analysis.c
+        types.h
 )
 
 add_executable(bcc main.c)

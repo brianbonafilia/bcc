@@ -61,7 +61,7 @@ void PrintBinary(BinaryExp exp, int padding) {
 
 void PrintUnary(UnaryExp unary_exp, int padding) {
   char* op;
-  switch (unary_exp.op_type) {
+  switch (unary_exp.op_kind) {
     case COMPLEMENT:
       op = "Complement";
       break;
@@ -98,7 +98,7 @@ void PrintPostfix(PostFix post_fix, int padding) {
 
 void PrintAssignment(Assignment a, int padding) {
   char* type;
-  switch (a.type) {
+  switch (a.kind) {
     case A_EQUALS:
       type = "Equals";
       break;
@@ -139,9 +139,9 @@ void PrintAssignment(Assignment a, int padding) {
 }
 
 void PrintExpression(Exp* exp, int padding) {
-  switch (exp->type) {
+  switch (exp->kind) {
     case eConst:
-      printf("%*sConstant(%d)\n", padding, "", exp->const_val);
+      printf("%*sConstant(%d)\n", padding, "", exp->const_val.i_val);
       return;
     case eUnaryExp: {
       printf("%*sUnary(\n", padding, "");
@@ -171,7 +171,7 @@ void PrintExpression(Exp* exp, int padding) {
 }
 
 void PrintStatement(Statement* statement, int padding) {
-  switch (statement->type) {
+  switch (statement->kind) {
     case S_RETURN:
       printf("%*sReturn(\n", padding, "");
       break;
@@ -204,7 +204,7 @@ void PrintFunction(Function* function, int padding) {
     return;
   }
   for (int i = 0; i < function->body->list->length; ++i) {
-    switch (function->body->list->items[i]->type) {
+    switch (function->body->list->items[i]->kind) {
       case B_STATEMENT:
         PrintStatement(function->body->list->items[i]->statement, padding + 2);
         break;
@@ -219,7 +219,7 @@ void PrintFunction(Function* function, int padding) {
 void PrettyPrintAST(Program* program) {
   printf("Program(\n");
   for (int i = 0; i < program->declarations->length; ++i) {
-    if (program->declarations->items[i]->type == D_FUNCTION_DECL) {
+    if (program->declarations->items[i]->kind == D_FUNCTION_DECL) {
       printf("  Function(\n");
       PrintFunction(program->declarations->items[i]->fun, 4);
       printf("  )\n)\n");
@@ -369,7 +369,7 @@ void PrintTackyInstruction(TackyInstruction* instr, int padding) {
       PrintTackyVal(instr->fun.dst);
       return;
     default:
-      fprintf(stderr, "Encountered unexpected tacky instr type");
+      fprintf(stderr, "Encountered unexpected tacky instr kind");
       exit(2);
   }
 }
