@@ -44,6 +44,7 @@ char* AddFileExtension(char* out_file, char* file_ext) {
   while (*file_ext != '\0') {
     ret[i++] = *(file_ext++);
   }
+  ret[i] = '\0';
   return ret;
 }
 

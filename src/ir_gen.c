@@ -376,7 +376,7 @@ TackyVal EmitTacky(Arena* arena, Exp* exp, TackyFunction* tf) {
       TackyInstruction t_instr = {
           .type = TACKY_FUN_CALL,
       };
-      t_instr.fun.args = arena_alloc(arena, sizeof(TackyValList*));
+      t_instr.fun.args = arena_alloc(arena, sizeof(TackyValList));
       for (int i = 0; i < exp->fun_call.args->length; ++i) {
         LIST_APPEND(arena, t_instr.fun.args,
             EmitTacky(arena, exp->fun_call.args->items[i], tf));

@@ -15,7 +15,7 @@ Exp* ParseFactor(Arena* arena, TokenList* list);
 Exp* ParseExp(Arena* arena, TokenList* list, int min_precedence);
 BlockItem* ParseBlockItem(Arena* arena, TokenList* list);
 Declaration* ParseDeclaration(Arena* arena, TokenList* list);
-Type* ParseTypes(Arena* arena, TokenArenaList* tokens);
+Type ParseTypes(Arena* arena, TokenArenaList* tokens);
 bool IsSpecifier(TokenKind t);
 bool IsTypeSpecifier(TokenKind t);
 
@@ -126,7 +126,8 @@ Exp* ParseFactorInner(Arena* arena, TokenList* list) {
         ExpectTokenType(DequeueToken(list), tCloseParen);
         e = arena_alloc(arena, sizeof(Exp));
         e->kind = eCast;
-        e->cast.target = ParseTypes(arena, type_specifiers);
+        e->cast.target = arena_alloc(arena, sizeof(Type));
+        *e->cast.target = ParseTypes(arena, type_specifiers);
         e->cast.exp = ParseFactor(arena, list);
         break;
       }
@@ -575,14 +576,16 @@ Function* ParseFunDecl(
     f->params = arena_alloc(a, sizeof(ParamList));
     while (has_more_params) {
       Token t = DequeueToken(list);
+      Type* var_type = arena_alloc(a, sizeof(Type));
       void* arena_save_ptr = arena_save(a);
       TokenArenaList* type_specifiers = arena_alloc(a, sizeof(TokenArenaList));
       while (t.kind == tInt || t.kind == tLong) {
         LIST_APPEND(a, type_specifiers, t);
         t = DequeueToken(list);
       }
-      Type* var_type = ParseTypes(a, type_specifiers);
+      *var_type = ParseTypes(a, type_specifiers);
       arena_restore(a, arena_save_ptr);
+
       LIST_APPEND(a, type->fun.params, var_type);
       ExpectTokenType(t, tIdentifier);
       char* param = arena_alloc(a, strlen(t.value) + 1);
@@ -619,8 +622,8 @@ bool IsSpecifier(TokenKind t) {
 
 bool IsTypeSpecifier(TokenKind t) { return t == tInt || t == tLong; };
 
-Type* ParseTypes(Arena* arena, TokenArenaList* tokens) {
-  Type* ret = arena_alloc(arena, sizeof(Type));
+Type ParseTypes(Arena* arena, TokenArenaList* tokens) {
+  Type ret;
   if (tokens->length == 0) {
     fprintf(stderr, "No kind declared for var\n");
     exit(1);
@@ -628,10 +631,10 @@ Type* ParseTypes(Arena* arena, TokenArenaList* tokens) {
   if (tokens->length == 1) {
     switch (tokens->items->kind) {
       case tInt:
-        ret->s_type = S_INT;
+        ret.s_type = S_INT;
         break;
       case tLong:
-        ret->s_type = S_LONG;
+        ret.s_type = S_LONG;
         break;
       default:
         fprintf(stderr, "invalid type\n");
@@ -642,7 +645,7 @@ Type* ParseTypes(Arena* arena, TokenArenaList* tokens) {
   if (tokens->length == 2) {
     if ((tokens->items[0].kind == tInt && tokens->items[1].kind == tLong) ||
         (tokens->items[0].kind == tLong && tokens->items[1].kind == tInt)) {
-      ret->s_type = S_LONG;
+      ret.s_type = S_LONG;
       return ret;
     }
   }
@@ -675,7 +678,8 @@ void ParseTypeAndStorageClass(
         exit(1);
     }
   }
-  dec->type = ParseTypes(a, types);
+  dec->type = arena_alloc(a, sizeof(Type));
+  *dec->type = ParseTypes(a, types);
 }
 
 Declaration* ParseDeclaration(Arena* arena, TokenList* list) {
@@ -731,12 +735,12 @@ Block* ParseBlock(Arena* arena, TokenList* list) {
 }
 
 Program* ParseTokens(Arena* arena, TokenList list) {
-  Program* program = arena_alloc(arena, sizeof(program));
+  Program* pgrm = arena_alloc(arena, sizeof(Program));
   int i;
-  program->declarations = arena_alloc(arena, sizeof(DeclList));
+  pgrm->declarations = arena_alloc(arena, sizeof(DeclList));
   for (i = 0; list.tokens[0].kind != tEof; ++i) {
-    LIST_APPEND(arena, program->declarations, ParseDeclaration(arena, &list));
+    LIST_APPEND(arena, pgrm->declarations, ParseDeclaration(arena, &list));
   }
   ExpectTokenType(DequeueToken(&list), tEof);
-  return program;
+  return pgrm;
 }
