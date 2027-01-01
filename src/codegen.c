@@ -35,6 +35,9 @@ UnaryOperator TackyUnaryOpToArm(TackyUnaryOp op) {
       return NOT;
     case TACKY_NEGATE:
       return NEG;
+    default:
+      fprintf(stderr, "unknown arm unary\n");
+      exit(1);
   }
 }
 

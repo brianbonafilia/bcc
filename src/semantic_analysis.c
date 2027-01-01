@@ -909,7 +909,7 @@ void TypeCheckLocalVarDecl(Declaration* dec, SymbolTable* t) {
                                 },
                             .attrs = {.type = ATTR_STATIC,
                                 .static_attr = (StaticAttr){
-                                    .init = INIT_NO_VALUE, .global = true}}});
+                                    .init = { .type = INIT_NO_VALUE }, .global = true}}});
     }
   } else if (dec->storage_class == STATIC) {
     InitValue init;

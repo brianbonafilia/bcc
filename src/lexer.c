@@ -43,6 +43,10 @@ Token GetAlphaToken(FILE *fp) {
       result.type = tInt;
       return result;
     }
+    if (strcmp(result.value, "long") == 0) {
+      result.type = tLong;
+      return result;
+    }
     if (strcmp(result.value, "return") == 0) {
       result.type = tReturn;
       return result;
@@ -124,7 +128,10 @@ Token GetConstantToken(FILE *fp) {
     result.value[index++] = c;
     c = fgetc(fp);
   }
-
+  // for type identifier suffixes we can read them and move forward.
+  if (c == 'l' || c == 'L') {
+    c = fgetc(fp);
+  }
   ungetc(c, fp);
   result.value[index] = '\0';
   if (IsBreak(c)) {

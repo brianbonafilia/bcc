@@ -19,7 +19,6 @@ void EmitTackyDeclaration(Arena* a, Declaration* d, TackyFunction* tf);
 bool EmitTackyStatement(Arena* a, Statement* s, TackyFunction* tf);
 void EmitBreakJump(Arena* a, char* label, TackyFunction* tf);
 
-// Assumes no allocations concurrently.
 void AppendInstruction(
     Arena* arena, TackyFunction* tf, TackyInstruction instr) {
   if (tf->instructions == NULL) {
